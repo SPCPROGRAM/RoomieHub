@@ -12,7 +12,7 @@ import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { Alert, EmptyState, ProgressBar } from '@/components/ui/Feedback';
 import { Segmented } from '@/components/ui/Segmented';
 import { addDays, formatDate, formatDateTime, startOfWeek, todayISO } from '@/domain/dates';
-import { assigneeFor, cycleIndex, detectRepetitions, occurrenceWeekdays, workloadByMember } from '@/domain/rotation';
+import { assigneeFor, choreMemberOrder, cycleIndex, detectRepetitions, occurrenceWeekdays, workloadByMember } from '@/domain/rotation';
 import { archiveChore, isLiveTurn } from './choreActions';
 import type { Chore, ChoreAssignment } from '@/domain/types';
 import { useHousehold } from '@/hooks/useHousehold';
@@ -78,7 +78,7 @@ export default function ChoresPage() {
   const nextAssignee = (chore: Chore) => {
     if (chore.rotation_mode === 'fixed') return chore.fixed_assignee_id;
     if (chore.rotation_mode === 'per_occurrence') return null; // changes every time: the badge explains it
-    const order = h.orderedMembers.map((m) => m.user_id);
+    const order = choreMemberOrder(chore, h.orderedMembers.map((m) => m.user_id));
     for (let w = 1; w <= 8; w++) {
       const wk = addDays(currentWeek, w * 7);
       const cycle = cycleIndex(chore, wk, h.snap.rotation.anchor_week);
@@ -238,6 +238,9 @@ export default function ChoresPage() {
                       {c.frequency === 'custom_days' && <Badge>{occurrenceWeekdays(c).map((d) => t(`chores.weekdayShort.${d}`)).join(' · ')}</Badge>}
                       {(c.frequency === 'weekly' || c.frequency === 'biweekly' || c.frequency === 'monthly') && <Badge>{t(`chores.weekdays.${c.due_weekday}`)}</Badge>}
                       <Badge tone="violet">{c.rotation_mode === 'fixed' ? h.fullNameOf(c.fixed_assignee_id) : t(`chores.modes.${c.rotation_mode ?? 'weekly'}.title`)}</Badge>
+                      {c.rotation_mode !== 'fixed' && (c.participant_ids?.length ?? 0) > 0 && (
+                        <Badge>{t('chores.participantsCount', { count: c.participant_ids.length, total: h.activeMembers.length })}</Badge>
+                      )}
                       <Badge>{t('chores.points', { count: c.effort })}</Badge>
                       <CategoryTag category={c.category_id ? h.categoryById.get(c.category_id) : null} />
                     </div>

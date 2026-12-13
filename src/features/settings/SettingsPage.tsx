@@ -62,6 +62,9 @@ function ProfileCard() {
   );
 }
 
+/** Household sizes offered (the database allows 1–20). */
+const MEMBER_LIMITS = Array.from({ length: 19 }, (_, i) => i + 2);
+
 function ApartmentCard() {
   const { t } = useTranslation();
   const h = useHousehold();
@@ -100,7 +103,7 @@ function ApartmentCard() {
             <Field label={t('settings.maxMembers')}>
               {(p) => (
                 <Select {...p} disabled={!h.isOwner} value={maxMembers} onChange={(e) => setMaxMembers(e.target.value)}>
-                  {[2, 3, 4, 5, 6].map((n) => (
+                  {MEMBER_LIMITS.map((n) => (
                     <option key={n} value={n} disabled={n < h.activeMembers.length}>
                       {n}
                     </option>

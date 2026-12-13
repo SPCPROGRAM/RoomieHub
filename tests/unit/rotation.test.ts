@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from '@/domain/dates';
 import {
+  choreMemberOrder,
   cycleIndex,
   detectRepetitions,
   displayStatus,
@@ -26,6 +27,7 @@ function chore(id: string, offset: number, extra: Partial<Chore> = {}): Chore {
     schedule_days: [],
     rotation_mode: 'weekly',
     fixed_assignee_id: null,
+    participant_ids: [],
     effort: 2,
     active: true,
     archived_at: null,
@@ -203,5 +205,38 @@ describe('workload and status', () => {
     expect(displayStatus({ status: 'pending', due_date: '2026-11-01' }, '2026-11-02')).toBe('overdue');
     expect(displayStatus({ status: 'pending', due_date: '2026-11-02' }, '2026-11-02')).toBe('pending');
     expect(displayStatus({ status: 'done', due_date: '2026-11-01' }, '2026-11-02')).toBe('done');
+  });
+});
+
+describe('chore participants', () => {
+  it('rotates only among the chosen people, in the apartment order', () => {
+    const upstairs = chore('upstairs', 0, { participant_ids: ['caro', 'ana'] });
+    const who = [0, 1, 2, 3].map(
+      (w) => generateWeekAssignments({ apartmentId: 'apt', weekStart: addDays(anchor, w * 7), chores: [upstairs], rotation, existing: [] })[0]!.assignee_id,
+    );
+    expect(who).toEqual(['ana', 'caro', 'ana', 'caro']);
+  });
+
+  it('treats an empty list as everyone and falls back to everyone when all chosen people left', () => {
+    expect(choreMemberOrder({ participant_ids: [] }, members)).toEqual(members);
+    expect(choreMemberOrder({ participant_ids: ['gone'] }, members)).toEqual(members);
+    expect(choreMemberOrder({ participant_ids: ['bruno', 'gone'] }, members)).toEqual(['bruno']);
+  });
+
+  it('spreads per-occurrence chores among participants only', () => {
+    const cooking = chore('cooking', 0, { frequency: 'custom_days', schedule_days: [1, 3, 5], rotation_mode: 'per_occurrence', participant_ids: ['bruno', 'caro'] });
+    const rows = generateWeekAssignments({ apartmentId: 'apt', weekStart: anchor, chores: [cooking], rotation, existing: [] });
+    expect(rows.map((r) => r.assignee_id)).toEqual(['bruno', 'caro', 'bruno']);
+  });
+
+  it('handles a large household fairly', () => {
+    const many = Array.from({ length: 12 }, (_, i) => `m${i}`);
+    const c = chore('kitchen', 0);
+    const counts = new Map<string, number>();
+    for (let w = 0; w < 24; w++) {
+      const [a] = generateWeekAssignments({ apartmentId: 'apt', weekStart: addDays(anchor, w * 7), chores: [c], rotation: { member_order: many, anchor_week: anchor }, existing: [] });
+      counts.set(a!.assignee_id, (counts.get(a!.assignee_id) ?? 0) + 1);
+    }
+    expect([...counts.values()]).toEqual(Array(12).fill(2));
   });
 });

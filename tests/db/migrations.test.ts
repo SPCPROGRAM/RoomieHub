@@ -348,3 +348,38 @@ describe('flexible chore scheduling', () => {
     await expectError(t.as(A, `insert into chores (apartment_id, title, rotation_mode, fixed_assignee_id) values ($1, 'X', 'fixed', $2)`, [apt, D]), /foreign key/);
   });
 });
+
+describe('more roomies (v0.4.0)', () => {
+  it('allows households of up to 20 people and invitations for up to 20', async () => {
+    await t.as(A, 'update apartments set max_members = 20 where id = $1', [apt]);
+    await expectError(t.as(A, 'update apartments set max_members = 21 where id = $1', [apt]), /apartments_max_members_check/);
+    await t.as(A, `insert into invitations (apartment_id, max_uses) values ($1, 15)`, [apt]);
+    await expectError(t.as(A, `insert into invitations (apartment_id, max_uses) values ($1, 21)`, [apt]), /invitations_max_uses_check/);
+  });
+
+  it('gives each person who joins a colour nobody else in the apartment has', async () => {
+    const rows = await t.admin<{ avatar_color: string }>(
+      `select p.avatar_color from apartment_members m join profiles p on p.id = m.user_id
+       where m.apartment_id = $1 and m.left_at is null`,
+      [apt],
+    );
+    expect(rows.length).toBeGreaterThan(1);
+    expect(new Set(rows.map((r) => r.avatar_color)).size).toBe(rows.length);
+  });
+
+  it('accepts the new colours', async () => {
+    await t.as(A, `update profiles set avatar_color = 'emerald' where id = $1`, [A]);
+    await expectError(t.as(A, `update profiles set avatar_color = 'gold' where id = $1`, [A]), /profiles_avatar_color_check/);
+  });
+
+  it('stores who takes part in a chore (empty = everyone)', async () => {
+    const [row] = await t.as<{ participant_ids: string[] }>(
+      A,
+      `insert into chores (apartment_id, title, participant_ids) values ($1, 'Baño de arriba', $2) returning participant_ids`,
+      [apt, [A, B]],
+    );
+    expect(row!.participant_ids).toEqual([A, B]);
+    const [plain] = await t.as<{ participant_ids: string[] }>(A, `insert into chores (apartment_id, title) values ($1, 'Basura') returning participant_ids`, [apt]);
+    expect(plain!.participant_ids).toEqual([]);
+  });
+});

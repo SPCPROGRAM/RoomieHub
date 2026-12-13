@@ -155,6 +155,7 @@ export function createDemoDB(now: Date = new Date()): DemoDB {
       schedule_days: [],
       rotation_mode: 'weekly',
       fixed_assignee_id: null,
+      participant_ids: [],
       effort,
       active: true,
       archived_at: null,

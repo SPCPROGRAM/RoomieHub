@@ -20,7 +20,7 @@ export default defineConfig({
         id: '/',
         name: 'RoomieHub',
         short_name: 'RoomieHub',
-        description: 'Tres personas. Un hogar. Todo organizado.',
+        description: 'Tu gente. Un hogar. Todo organizado.',
         lang: 'es',
         dir: 'ltr',
         start_url: '/',

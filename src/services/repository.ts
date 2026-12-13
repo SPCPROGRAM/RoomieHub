@@ -39,6 +39,7 @@ export interface ChoreInput {
   schedule_days?: number[];
   rotation_mode?: Chore['rotation_mode'];
   fixed_assignee_id?: UUID | null;
+  participant_ids?: UUID[];
   active?: boolean;
 }
 

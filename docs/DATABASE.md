@@ -9,6 +9,10 @@ Migraciones en [`supabase/migrations`](../supabase/migrations):
 | `20261124000003_rls.sql` | Row Level Security y privilegios por columna |
 | `20261124000004_storage_realtime.sql` | Bucket privado `maintenance-photos` con políticas, publicación Realtime |
 | `20261125000001_grants.sql` | Permisos explícitos de tabla para usuarios autenticados (los proyectos nuevos de Supabase ya no los dan solos) |
+| `20261126000001_notifications.sql` | Notificaciones push: dispositivos, preferencias, registro de envíos |
+| `20261126000002_service_role_grants.sql` | Permisos del rol de servidor para la función `notify` |
+| `20261126000003_chore_scheduling.sql` | Días específicos, modos de rotación y persona fija en tareas |
+| `20261212000001_more_roomies.sql` | Hasta 20 integrantes e invitaciones de hasta 20 usos, 12 colores, color libre al unirse (trigger `assign_member_color`), `chores.participant_ids` |
 
 ## Diagrama entidad-relación
 
@@ -45,11 +49,11 @@ erDiagram
 | Tabla | Propósito | Notas |
 |---|---|---|
 | `profiles` | Identidad visible de cada usuario | Creada por trigger al registrarse |
-| `apartments` | El hogar | `currency` (COP), `max_members` (3) |
+| `apartments` | El hogar | `currency` (COP), `max_members` (3 por defecto, 1–20) |
 | `apartment_members` | Pertenencia y rol (`owner`/`member`) | PK `(apartment_id, user_id)`; `left_at` en lugar de borrar |
 | `invitations` | Códigos de invitación | Código único aleatorio, caducidad, usos, revocación |
 | `categories` | Categorías por módulo (`chore`/`expense`/`shopping`) | Nombre único por apartamento y módulo |
-| `chores` | Definición de tareas | Frecuencia, día límite, esfuerzo, `rotation_offset`, archivado |
+| `chores` | Definición de tareas | Frecuencia, días, modo de rotación, `participant_ids` (vacío = todos), esfuerzo, `rotation_offset`, archivado |
 | `rotation_settings` | Orden de rotación y ancla | Una fila por apartamento |
 | `chore_assignments` | Turnos concretos por semana | `UNIQUE (chore_id, week_start, occurrence)`; `original_assignee_id` |
 | `chore_completions` | Quién completó y cuándo | Trigger sincroniza `status` del turno |

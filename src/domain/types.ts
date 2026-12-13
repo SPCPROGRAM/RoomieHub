@@ -7,7 +7,7 @@ export type ISODate = string;
 /** ISO timestamp with zone. */
 export type ISODateTime = string;
 
-export const PALETTE = ['teal', 'violet', 'coral', 'amber', 'sky', 'rose', 'lime', 'slate'] as const;
+export const PALETTE = ['teal', 'violet', 'coral', 'amber', 'sky', 'rose', 'lime', 'indigo', 'emerald', 'fuchsia', 'cyan', 'slate'] as const;
 export type PaletteColor = (typeof PALETTE)[number];
 
 export type Locale = 'es' | 'en';
@@ -96,6 +96,8 @@ export interface Chore {
   schedule_days: number[];
   rotation_mode: RotationMode;
   fixed_assignee_id: UUID | null;
+  /** Members who take part in this chore's rotation; empty = everyone. */
+  participant_ids: UUID[];
   effort: number;
   active: boolean;
   archived_at: ISODateTime | null;

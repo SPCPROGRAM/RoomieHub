@@ -5,13 +5,15 @@
  */
 import { startOfWeek, todayISO } from '@/domain/dates';
 import { splitEqually } from '@/domain/money';
-import type { ActivityLog, Apartment, Category, Invitation, Member, Snapshot, UUID } from '@/domain/types';
+import type { ActivityLog, Apartment, Category, Invitation, Member, PaletteColor, Snapshot, UUID } from '@/domain/types';
 import { newId, newInviteCode } from '@/lib/id';
 import { createDemoDB, DEMO_USERS, type DemoDB } from './demoSeed';
 import { AppError } from './errors';
 import type { Repository, SessionUser } from './repository';
 
 const DB_KEY = 'rh.demo.db';
+/** Colour order for newcomers (matches the assign_member_color trigger). */
+const MEMBER_COLOR_ORDER: PaletteColor[] = ['teal', 'violet', 'coral', 'amber', 'sky', 'rose', 'lime', 'indigo', 'emerald', 'fuchsia', 'cyan', 'slate'];
 const SESSION_KEY = 'rh.demo.session';
 
 const nowIso = () => new Date().toISOString();
@@ -35,7 +37,7 @@ export class DemoRepository implements Repository {
         const parsed = JSON.parse(raw) as DemoDB;
         if (parsed.version === 1) {
           // demo data saved before flexible scheduling existed
-          parsed.chores = parsed.chores.map((c) => ({ ...c, schedule_days: c.schedule_days ?? [], rotation_mode: c.rotation_mode ?? 'weekly', fixed_assignee_id: c.fixed_assignee_id ?? null }));
+          parsed.chores = parsed.chores.map((c) => ({ ...c, schedule_days: c.schedule_days ?? [], rotation_mode: c.rotation_mode ?? 'weekly', fixed_assignee_id: c.fixed_assignee_id ?? null, participant_ids: c.participant_ids ?? [] }));
           return parsed;
         }
       }
@@ -237,6 +239,20 @@ export class DemoRepository implements Repository {
     };
   }
 
+  /** Same rule as the database trigger: a newcomer whose colour is taken gets the first free one. */
+  private assignFreeColor(apartmentId: UUID, userId: UUID) {
+    const me = this.db.profiles.find((p) => p.id === userId);
+    if (!me) return;
+    const taken = new Set(
+      this.db.members
+        .filter((m) => m.apartment_id === apartmentId && m.left_at === null && m.user_id !== userId)
+        .map((m) => this.db.profiles.find((p) => p.id === m.user_id)?.avatar_color),
+    );
+    if (!taken.has(me.avatar_color)) return;
+    const free = MEMBER_COLOR_ORDER.find((c) => !taken.has(c));
+    if (free) me.avatar_color = free;
+  }
+
   async acceptInvitation(code: string): Promise<UUID> {
     const me = this.uid();
     const inv = this.db.invitations.find((i) => i.code === code.trim().toUpperCase());
@@ -249,6 +265,7 @@ export class DemoRepository implements Repository {
     if (existing) Object.assign(existing, { left_at: null, role: 'member', joined_at: nowIso() });
     else this.db.members.push({ apartment_id: apt.id, user_id: me, role: 'member', joined_at: nowIso(), left_at: null });
     inv.uses++;
+    this.assignFreeColor(apt.id, me);
     const rot = this.db.rotation.find((r) => r.apartment_id === apt.id);
     if (rot) rot.member_order = [...rot.member_order.filter((x) => x !== me), me];
     this.log(apt.id, 'member', me, 'joined', this.db.profiles.find((p) => p.id === me)?.display_name ?? null);
@@ -388,6 +405,7 @@ export class DemoRepository implements Repository {
       schedule_days: [] as number[],
       rotation_mode: 'weekly' as const,
       fixed_assignee_id: null as UUID | null,
+      participant_ids: [] as UUID[],
       active: true,
       ...input,
       archived_at: null,

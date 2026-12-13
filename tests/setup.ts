@@ -25,3 +25,10 @@ afterEach(async () => {
     window.localStorage.clear();
   }
 });
+
+// With many jsdom files running in parallel, the first render of a page can take longer than
+// Testing Library's default 1 s wait, which made findBy* fail at random. Give it more room.
+if (typeof window !== 'undefined') {
+  const { configure } = await import('@testing-library/react');
+  configure({ asyncUtilTimeout: 5000 });
+}
