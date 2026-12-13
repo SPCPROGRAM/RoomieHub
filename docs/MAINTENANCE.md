@@ -49,6 +49,7 @@ Si una publicación sale mal: Vercel → proyecto → *Deployments* → en la ve
 - Cada cambio de estructura va en un archivo **nuevo** en `supabase/migrations/` con fecha posterior, ej. `20261210000001_agrega_campo_x.sql`.
 - Pruébalo primero con `npm run test:db` (lo ejecuta en un PostgreSQL local de prueba) y luego pégalo en Supabase → *SQL Editor* → *Run*.
 - Mantén RLS activado en toda tabla nueva.
+- **Orden al publicar:** primero aplica la migración en Supabase y después publica la app. Ej.: la v0.4.0 necesita `20261212000001_more_roomies.sql`; sin ella, guardar tareas falla porque la app envía la columna nueva `participant_ids`.
 
 ## 4. Copias de seguridad de los datos
 
@@ -77,7 +78,7 @@ npx supabase db dump --data-only -f backups/datos-AAAA-MM-DD.sql
 - La `publishable/anon` key y la URL de Supabase sí son públicas por diseño.
 - Si una clave secreta se filtra: Supabase → *Settings → API Keys* → rotarla.
 - Si un roomie se muda: **Ajustes → Integrantes → Quitar**. Su historial se conserva y deja de ver los datos. Revoca las invitaciones activas que no se usen.
-- Para cambiar de roomie: genera una nueva invitación (el cupo es 3).
+- Para cambiar de roomie o sumar más: genera una nueva invitación. El cupo (2 a 20) lo ajusta el administrador en **Ajustes → Apartamento → Máximo de integrantes**.
 
 ## 7. Estado conocido / mejoras futuras
 

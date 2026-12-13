@@ -82,6 +82,19 @@ export function assigneeForOccurrence(
   return { assignee: assigneeFor(memberOrder, chore.rotation_offset, index), index };
 }
 
+/**
+ * The rotation order for one chore: the apartment's order restricted to the chore's participants
+ * (keeping the apartment's order). An empty list means everyone; if none of the chosen people is
+ * still in the order (they all left), the chore falls back to everyone so it never goes unassigned.
+ */
+export function choreMemberOrder(chore: { participant_ids?: readonly UUID[] | null }, memberOrder: readonly UUID[]): readonly UUID[] {
+  const chosen = chore.participant_ids ?? [];
+  if (chosen.length === 0) return memberOrder;
+  const set = new Set(chosen);
+  const order = memberOrder.filter((id) => set.has(id));
+  return order.length > 0 ? order : memberOrder;
+}
+
 export function isChoreSchedulable(chore: Pick<Chore, 'active' | 'archived_at'>): boolean {
   return chore.active && chore.archived_at === null;
 }
@@ -107,10 +120,11 @@ export function generateWeekAssignments(params: {
     const cycle = cycleIndex(chore, monday, rotation.anchor_week);
     if (cycle === null) continue;
     const days = occurrenceWeekdays(chore);
+    const order = choreMemberOrder(chore, rotation.member_order);
 
     days.forEach((weekday, occurrence) => {
       if (taken.has(`${chore.id}#${occurrence}`)) return;
-      const { assignee, index } = assigneeForOccurrence(chore, rotation.member_order, cycle, occurrence, days.length);
+      const { assignee, index } = assigneeForOccurrence(chore, order, cycle, occurrence, days.length);
       if (!assignee) return;
       result.push({
         apartment_id: apartmentId,

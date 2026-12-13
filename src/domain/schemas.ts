@@ -75,6 +75,7 @@ export const choreSchema = z.object({
   scheduleDays: z.array(z.string()),
   rotationMode: z.enum(['weekly', 'per_occurrence', 'fixed']),
   fixedAssigneeId: z.string(),
+  participantIds: z.array(z.string()),
   dueWeekday: z.string().regex(/^[1-7]$/, 'validation.required'),
   effort: z.string().regex(/^[1-5]$/, 'validation.required'),
 })

@@ -1,8 +1,8 @@
 # RoomieHub
 
-**Tres personas. Un hogar. Todo organizado.**
+**Tu gente. Un hogar. Todo organizado.**
 
-RoomieHub es una aplicación web progresiva (PWA) para administrar un apartamento compartido entre tres roomies: turnos de tareas con rotación semanal automática, gastos divididos en partes iguales con saldos y liquidaciones, calendario, lista de mercado, reportes de daños con fotos, estadísticas e historial de actividad. Está pensada primero para Android (se instala desde Chrome), y funciona también en escritorio y otros navegadores. Interfaz en español e inglés, moneda predeterminada COP.
+RoomieHub es una aplicación web progresiva (PWA) para administrar un apartamento compartido (de 2 a 20 roomies): turnos de tareas con rotación semanal automática, gastos divididos en partes iguales con saldos y liquidaciones, calendario, lista de mercado, reportes de daños con fotos, estadísticas e historial de actividad. Está pensada primero para Android (se instala desde Chrome), y funciona también en escritorio y otros navegadores. Interfaz en español e inglés, moneda predeterminada COP.
 
 ## Funcionalidades
 
@@ -33,7 +33,7 @@ npm run dev                    # http://localhost:5173
 
 **Sin credenciales de Supabase** la app arranca en **modo demostración**: un hogar ficticio con tres roomies («Valentina (demo)», «Mateo (demo)», «Sofía (demo)») guardado solo en el `localStorage` de tu navegador. Sirve para probar todo sin crear cuentas. Los datos demo nunca se envían a Supabase.
 
-**Con Supabase** (uso real por los tres roomies) completa `.env.local` y aplica las migraciones: ver [docs/SUPABASE.md](docs/SUPABASE.md).
+**Con Supabase** (uso real por los roomies) completa `.env.local` y aplica las migraciones: ver [docs/SUPABASE.md](docs/SUPABASE.md).
 
 ## Scripts
 
@@ -60,7 +60,7 @@ Ver [.env.example](.env.example). Solo claves públicas: `VITE_SUPABASE_URL`, `V
 - [Configuración de Supabase y migraciones](docs/SUPABASE.md)
 - [Despliegue en Vercel](docs/DEPLOYMENT.md)
 - [Instalación en Android](docs/ANDROID.md)
-- [Guía para incorporar a los tres roomies](docs/ROOMIES.md)
+- [Guía para incorporar a los roomies](docs/ROOMIES.md)
 
 ## Estructura
 

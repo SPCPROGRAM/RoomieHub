@@ -3,6 +3,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { MemberChips } from '@/components/shared/MemberChips';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
@@ -43,10 +44,18 @@ export function ChoreFormSheet({ h, open, onClose, chore }: { h: Household; open
       scheduleDays: (chore?.schedule_days?.length ? chore.schedule_days : [1, 3, 5]).map(String),
       rotationMode: chore?.rotation_mode ?? 'per_occurrence',
       fixedAssigneeId: chore?.fixed_assignee_id ?? '',
+      participantIds: chore?.participant_ids ?? [],
       dueWeekday: String(chore?.due_weekday ?? 7),
       effort: String(chore?.effort ?? 2),
     });
   }, [open, chore, reset]);
+
+  const activeIds = h.activeMembers.map((m) => m.user_id);
+  const participantsToStore = (v: Pick<ChoreValues, 'rotationMode' | 'participantIds'>): string[] => {
+    if (v.rotationMode === 'fixed') return [];
+    const chosen = activeIds.filter((id) => (v.participantIds ?? []).includes(id));
+    return chosen.length >= activeIds.length ? [] : chosen;
+  };
 
   const toInput = (v: ChoreValues) => ({
     title: v.title.trim(),
@@ -56,6 +65,8 @@ export function ChoreFormSheet({ h, open, onClose, chore }: { h: Household; open
     schedule_days: v.frequency === 'custom_days' ? v.scheduleDays.map(Number).sort((a, b) => a - b) : [],
     rotation_mode: v.rotationMode,
     fixed_assignee_id: v.rotationMode === 'fixed' ? v.fixedAssigneeId || null : null,
+    // everyone selected is the same as nobody selected: store it as "everyone" so newcomers join too
+    participant_ids: participantsToStore(v),
     due_weekday: Number(v.dueWeekday),
     effort: Number(v.effort),
   });
@@ -93,6 +104,7 @@ export function ChoreFormSheet({ h, open, onClose, chore }: { h: Household; open
         chore.due_weekday !== input.due_weekday ||
         (chore.rotation_mode ?? 'weekly') !== input.rotation_mode ||
         (chore.fixed_assignee_id ?? null) !== input.fixed_assignee_id ||
+        JSON.stringify(chore.participant_ids ?? []) !== JSON.stringify(input.participant_ids) ||
         JSON.stringify(chore.schedule_days ?? []) !== JSON.stringify(input.schedule_days));
 
     const result = chore
@@ -244,6 +256,40 @@ export function ChoreFormSheet({ h, open, onClose, chore }: { h: Household; open
                 </Select>
               )}
             </Field>
+          )}
+          {mode && mode !== 'fixed' && h.activeMembers.length > 2 && (
+            <Controller
+              control={control}
+              name="participantIds"
+              render={({ field }) => {
+                const chosen = participantsToStore({ rotationMode: mode, participantIds: field.value });
+                return (
+                  <div className="space-y-2 pt-2">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="text-sm font-medium">{t('chores.participants')}</p>
+                      <span className="text-xs text-muted">
+                        {chosen.length === 0 ? t('chores.participantsAll') : t('chores.participantsCount', { count: chosen.length, total: activeIds.length })}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        aria-pressed={chosen.length === 0}
+                        onClick={() => field.onChange([])}
+                        className={cn(
+                          'rounded-full border px-3 py-1 text-sm font-medium transition-colors',
+                          chosen.length === 0 ? 'border-brand-500 bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200' : 'border-line text-muted hover:bg-sunken',
+                        )}
+                      >
+                        {t('chores.participantsAll')}
+                      </button>
+                    </div>
+                    <MemberChips members={h.orderedMembers} value={chosen} onChange={field.onChange} labelOf={h.nameOf} />
+                    <p className="text-xs text-muted">{t('chores.participantsHint')}</p>
+                  </div>
+                );
+              }}
+            />
           )}
         </div>
 

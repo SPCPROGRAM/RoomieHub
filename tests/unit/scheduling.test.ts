@@ -19,6 +19,7 @@ function chore(id: string, extra: Partial<Chore>): Chore {
     schedule_days: [],
     rotation_mode: 'weekly',
     fixed_assignee_id: null,
+    participant_ids: [],
     effort: 2,
     active: true,
     archived_at: null,
