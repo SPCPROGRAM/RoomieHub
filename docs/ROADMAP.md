@@ -1,6 +1,6 @@
 # Hoja de ruta
 
-## Hecho en v0.5.0 «Interfaz y Fuera de casa» (2026-12-19, en desarrollo)
+## Hecho en v0.5.0 «Interfaz y Fuera de casa» (publicada el 2026-12-19)
 
 - Colores por sección, colores por estado en los turnos (vencido, hoy, hecho).
 - Nuevo inicio con anillo de progreso, mensaje de «qué te toca» y próxima tarea.
@@ -11,16 +11,58 @@
 
 ## Próxima: v0.6.0 «Convivencia» (pendiente)
 
-1. **Recordar a un roomie**: botón en un turno pendiente que le manda una notificación push a quien le toca. Reutiliza la función `notify`.
-2. **Tareas puntuales**: tareas de una sola vez («comprar bombillo», «llamar al plomero») con responsable y fecha límite, aparte de las recurrentes.
-3. **Tablero del hogar**: clave del WiFi, reglas de la casa y avisos fijados.
-4. **Compensar al volver**: quien estuvo fuera hace después los turnos que le cubrieron, para que la carga quede pareja.
+Objetivo: que la app ayude a hablar menos de las tareas. Los avisos los da la app, no un roomie.
 
-Pendientes de interfaz:
+Se construye en este orden: cada punto se puede publicar solo, y los últimos son los más grandes.
+
+### 1. Recordar a un roomie
+
+- En un turno pendiente de otra persona, en el menú ⋮ aparece **«Recordarle»**. Le llega una notificación push: «Valentina te recuerda: Limpiar baño (vence hoy)».
+- **Límite: un recordatorio por turno al día.** Así no se vuelve acoso. Si ya se envió, el botón muestra «Recordado hoy».
+- Quien recibe el aviso puede apagarlo en sus ajustes de notificaciones (nuevo interruptor «Recordatorios de roomies»).
+- Base de datos: tabla `chore_nudges` (turno, quién envía, fecha) con RLS de miembros. Un trigger llama a `notify` con `{"job":"nudge"}`, igual que con los daños, y el registro de envíos evita los duplicados.
+
+### 2. Avisar a quien cubre
+
+- Cuando alguien marca «Fuera de casa» y un turno pasa a otra persona, esa persona recibe una push: «Cubres a Mateo: Limpiar baño (sáb 19)».
+- Va por la misma vía que los recordatorios (`{"job":"cover"}`), con su propio interruptor de notificaciones.
+
+### 3. Tareas puntuales
+
+- Tareas de una sola vez («comprar bombillo», «llamar al plomero») con responsable y fecha límite.
+- Se hacen como una **nueva frecuencia «Una vez»** en las tareas que ya existen, no como un módulo aparte. Así salen solas en «Esta semana», en el inicio, en el calendario y en los avisos diarios. Al terminarlas pasan al historial y no se repiten.
+- El formulario de tarea se simplifica para «Una vez»: sin rotación ni días; solo responsable y fecha.
+- Base de datos: agregar el valor `once` a la frecuencia y una fecha `due_on`. La generación de turnos crea un solo turno.
+
+### 4. Tablero del hogar
+
+- Nueva sección **«Hogar»**, en «Más» en celular, con tarjetas fijadas:
+  - **WiFi** (red y clave, con botón para copiar);
+  - **reglas de la casa**;
+  - **contactos útiles** (arrendador, administración, plomero);
+  - **avisos** («el martes cortan el agua»), con fecha de vencimiento opcional.
+- Cualquier roomie puede crear avisos. Solo el administrador edita o borra lo de los demás.
+- Base de datos: tabla `house_notes` (tipo, título, contenido, fijada, vence, autor) con RLS de miembros y en tiempo real.
+
+### 5. Compensar al volver
+
+- Al terminar una ausencia, la app propone: «Valentina y Sofía te cubrieron 3 turnos. ¿Los devuelves?».
+- Si acepta, sus próximos turnos pendientes absorben los de quienes lo cubrieron, hasta emparejar la cuenta. Nunca toca turnos hechos ni intercambios ya pactados.
+- Es **opcional y por hogar**: un ajuste del administrador, «Compensar turnos cubiertos», apagado por defecto.
+- Es lo más delicado de la versión: se apoya en `original_assignee_id` y en lo hecho en «Fuera de casa». Se puede mover a la v0.7 si se alarga.
+
+### Pendientes de interfaz (si queda tiempo)
 
 - **Deslizar en un turno**: a la derecha para marcarlo hecho, a la izquierda para ver opciones (intercambiar, omitir).
-- **Listas que se reacomodan** al reordenar la rotación, intercambiar o eliminar.
-- **Estados vacíos con ilustraciones** y saludo según la hora.
+- **Listas que se reacomodan** con animación al reordenar la rotación, intercambiar o eliminar.
+- **Estados vacíos con ilustraciones** y saludo según la hora («Buenos días», «Buenas noches»).
+
+### Antes de publicar la v0.6.0
+
+- [ ] Migraciones probadas en PGlite y aplicadas a producción **antes** de publicar la app (`db query --file`, nunca `db push`).
+- [ ] Las push nuevas probadas en un celular real (Android instalado y navegador).
+- [ ] Prueba de punta a punta de los menús ⋮ de los turnos y de los nuevos formularios, en celular y en computador.
+- [ ] Entrada en el registro de cambios y release en GitHub.
 
 ## Luego: v1.0 «Estable» — salir de beta (elegida el 2026-12-12, pendiente)
 
