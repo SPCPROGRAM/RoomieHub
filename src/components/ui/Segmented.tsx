@@ -19,8 +19,8 @@ export function Segmented<T extends string>({ value, onChange, options, label, c
           aria-selected={o.value === value}
           onClick={() => onChange(o.value)}
           className={cn(
-            'inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-colors',
-            o.value === value ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink',
+            'pressable inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-medium',
+            o.value === value ? 'bg-surface font-semibold text-(--accent-ink) shadow-sm' : 'text-muted hover:text-ink',
           )}
         >
           {o.label}

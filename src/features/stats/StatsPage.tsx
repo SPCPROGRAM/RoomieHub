@@ -112,7 +112,7 @@ export default function StatsPage() {
                           {c.done}/{c.due} · {Math.round(c.rate * 100)}%
                         </span>
                       </div>
-                      <ProgressBar value={c.rate} />
+                      <ProgressBar tone="accent" completion value={c.rate} />
                     </li>
                   ))}
                 </ul>

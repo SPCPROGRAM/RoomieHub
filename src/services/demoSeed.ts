@@ -18,6 +18,7 @@ import type {
   Invitation,
   MaintenanceReport,
   Member,
+  MemberAbsence,
   Profile,
   RotationSettings,
   Settlement,
@@ -49,6 +50,8 @@ export interface DemoDB {
   events: CalendarEvent[];
   shopping: ShoppingItem[];
   reports: MaintenanceReport[];
+  /** Added in v0.6; demo data saved before has none. */
+  absences?: MemberAbsence[];
   activity: ActivityLog[];
   nextActivityId: number;
 }

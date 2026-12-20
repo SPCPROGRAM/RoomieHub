@@ -1,3 +1,4 @@
+import { coverFor, isAway, type AbsenceRange } from './absences';
 import { addDays, dateOfTimestamp, diffWeeks, startOfWeek } from './dates';
 import type { Chore, ChoreAssignment, ChoreFrequency, ISODate, NewAssignment, RotationSettings, UUID } from './types';
 
@@ -109,8 +110,10 @@ export function generateWeekAssignments(params: {
   chores: readonly Chore[];
   rotation: Pick<RotationSettings, 'member_order' | 'anchor_week'>;
   existing: readonly Pick<ChoreAssignment, 'chore_id' | 'week_start' | 'occurrence'>[];
+  /** Who is away from home: their turns go to the next person at home (see absences.ts). */
+  absences?: readonly AbsenceRange[];
 }): NewAssignment[] {
-  const { apartmentId, weekStart, chores, rotation, existing } = params;
+  const { apartmentId, weekStart, chores, rotation, existing, absences } = params;
   const monday = startOfWeek(weekStart);
   const taken = new Set(existing.filter((a) => a.week_start === monday).map((a) => `${a.chore_id}#${a.occurrence}`));
   const result: NewAssignment[] = [];
@@ -126,15 +129,18 @@ export function generateWeekAssignments(params: {
       if (taken.has(`${chore.id}#${occurrence}`)) return;
       const { assignee, index } = assigneeForOccurrence(chore, order, cycle, occurrence, days.length);
       if (!assignee) return;
+      const due = addDays(monday, weekday - 1);
+      // away that day → someone at home covers; the turn still belongs to the absent roomie
+      const doer = isAway(absences, assignee, due) ? (coverFor(order, assignee, due, absences) ?? assignee) : assignee;
       result.push({
         apartment_id: apartmentId,
         chore_id: chore.id,
         week_start: monday,
         occurrence,
         rotation_index: index,
-        assignee_id: assignee,
+        assignee_id: doer,
         original_assignee_id: assignee,
-        due_date: addDays(monday, weekday - 1),
+        due_date: due,
       });
     });
   }

@@ -1,8 +1,10 @@
 import { startOfWeek, todayISO } from '@/domain/dates';
-import { generateWeekAssignments } from '@/domain/rotation';
-import type { Chore } from '@/domain/types';
+import { planAbsenceReassignments, type AbsenceRange } from '@/domain/absences';
+import { choreMemberOrder, generateWeekAssignments } from '@/domain/rotation';
+import type { Chore, ChoreAssignment } from '@/domain/types';
 import type { Household } from '@/hooks/useHousehold';
 import type { Repository } from '@/services/repository';
+import { celebrate, haptic } from '@/lib/haptics';
 
 /** Active members in rotation order (people who left are never assigned). */
 export function activeOrder(h: Household) {
@@ -20,6 +22,7 @@ export async function regenerateFromThisWeek(repo: Repository, h: Household, cho
   if (!h.snap.rotation.auto_generate) return;
   const kept = h.snap.assignments.filter((a) => a.chore_id === chore.id && !(a.week_start >= week && a.status === 'pending'));
   const rows = generateWeekAssignments({
+    absences: h.snap.absences,
     apartmentId: h.snap.apartment.id,
     weekStart: week,
     chores: [chore],
@@ -49,4 +52,58 @@ export async function archiveChore(repo: Repository, h: Household, chore: Chore)
 export function isLiveTurn(a: { chore_id: string }, choreById: ReadonlyMap<string, Pick<Chore, 'archived_at'>>): boolean {
   const c = choreById.get(a.chore_id);
   return c !== undefined && c.archived_at === null;
+}
+
+/**
+ * Mark a turn done (or undo it) with feedback: a short vibration, and confetti plus a special
+ * message when it was your last pending chore of the week.
+ */
+export async function toggleAssignment(h: Household, a: ChoreAssignment, t: (key: string) => string) {
+  const done = a.status === 'done';
+  const week = startOfWeek(todayISO());
+  const lastOfMyWeek =
+    !done &&
+    a.assignee_id === h.userId &&
+    a.week_start === week &&
+    !h.snap.assignments.some((x) => x.id !== a.id && x.assignee_id === h.userId && x.week_start === week && x.status === 'pending' && h.snap.chores.some((c) => c.id === x.chore_id && c.archived_at === null));
+  if (!done) haptic('success');
+  const result = await h.run((repo) => (done ? repo.uncompleteAssignment(a.id) : repo.completeAssignment(h.snap.apartment.id, a.id, null)), {
+    success: done ? undefined : lastOfMyWeek ? t('chores.weekCleared') : t('chores.completed'),
+  });
+  if (result.ok && lastOfMyWeek) celebrate();
+  return result;
+}
+
+/** Reassign pending turns (today on) so they match `absences`: cover the absent, give back to who returned. */
+export async function applyAbsences(repo: Repository, h: Household, absences: readonly AbsenceRange[]): Promise<number> {
+  const order = activeOrder(h);
+  const choreById = new Map(h.snap.chores.map((c) => [c.id, c]));
+  const changes = planAbsenceReassignments({
+    assignments: h.snap.assignments,
+    chores: h.snap.chores,
+    absences,
+    orderFor: (id) => {
+      const chore = choreById.get(id);
+      return chore ? choreMemberOrder(chore, order) : order;
+    },
+    today: todayISO(),
+  });
+  if (changes.length) await repo.reassignAssignments(changes);
+  return changes.length;
+}
+
+/** How many pending turns would move if this absence were added (for the form's preview). */
+export function previewAbsence(h: Household, absence: AbsenceRange): number {
+  const order = activeOrder(h);
+  const choreById = new Map(h.snap.chores.map((c) => [c.id, c]));
+  return planAbsenceReassignments({
+    assignments: h.snap.assignments,
+    chores: h.snap.chores,
+    absences: [...(h.snap.absences ?? []), absence],
+    orderFor: (id) => {
+      const chore = choreById.get(id);
+      return chore ? choreMemberOrder(chore, order) : order;
+    },
+    today: todayISO(),
+  }).length;
 }

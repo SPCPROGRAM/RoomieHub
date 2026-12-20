@@ -62,14 +62,14 @@ export default function MaintenancePage() {
           <EmptyState icon={<Wrench className="h-6 w-6" />} title={t('maintenance.empty')} hint={t('maintenance.emptyHint')} />
         </Card>
       ) : (
-        <ul className="grid gap-3 md:grid-cols-2">
+        <ul className="stagger grid gap-3 md:grid-cols-2">
           {list.map((r) => {
             const cost = h.snap.expenses.filter((e) => e.maintenance_report_id === r.id).reduce((s, e) => s + e.amount, 0);
             return (
               <li key={r.id}>
-                <button type="button" onClick={() => setDetailId(r.id)} className="block w-full text-left">
-                  <Card className="flex h-full items-start gap-3 p-4 transition-colors hover:border-brand-300">
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-300">
+                <button type="button" onClick={() => setDetailId(r.id)} className="pressable lift block w-full rounded-card text-left">
+                  <Card className="flex h-full items-start gap-3 p-4 transition-colors hover:border-(--accent)">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-(--accent-soft) text-(--accent-ink)">
                       <Wrench className="h-5 w-5" aria-hidden />
                     </span>
                     <div className="min-w-0 flex-1">

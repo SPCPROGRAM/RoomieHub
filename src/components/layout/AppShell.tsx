@@ -6,10 +6,11 @@ import { cn } from '@/lib/cn';
 import { useApartment } from '@/providers/ApartmentProvider';
 import { useAuth } from '@/providers/AuthProvider';
 import { Logo, LogoMark } from '../brand/Logo';
+import { Celebration } from '../feedback/Celebration';
 import { Avatar } from '../ui/Avatar';
 import { PageSkeleton } from '../ui/Feedback';
 import { Sheet } from '../ui/Sheet';
-import { NAV_ITEMS } from './navItems';
+import { NAV_ITEMS, navItemFor } from './navItems';
 import { LanguageSwitch, ThemeSwitch } from './PreferenceControls';
 import { ReminderWatcher } from './ReminderWatcher';
 import { DemoBanner, InstallButton, OfflineBanner } from './StatusBanners';
@@ -78,20 +79,32 @@ function Sidebar() {
         <ApartmentSwitcher />
       </div>
       <nav aria-label={t('nav.mainNav')} className="mt-6 flex-1 space-y-1">
-        {NAV_ITEMS.map(({ to, labelKey, icon: Icon }) => (
+        {NAV_ITEMS.map(({ to, labelKey, icon: Icon, section }) => (
           <NavLink
             key={to}
             to={to}
             end={to === '/'}
+            data-section={section}
             className={({ isActive }) =>
               cn(
-                'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors',
-                isActive ? 'bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200' : 'text-muted hover:bg-sunken hover:text-ink',
+                'pressable group flex items-center gap-3 rounded-xl px-2 py-2 text-sm font-medium',
+                isActive ? 'bg-(--accent-soft) text-(--accent-ink)' : 'text-muted hover:bg-sunken hover:text-ink',
               )
             }
           >
-            <Icon className="h-[18px] w-[18px]" aria-hidden />
-            {t(labelKey)}
+            {({ isActive }) => (
+              <>
+                <span
+                  className={cn(
+                    'grid h-8 w-8 place-items-center rounded-lg transition-colors',
+                    isActive ? 'bg-(--accent) text-white shadow-sm dark:text-canvas' : 'text-(--accent-ink) group-hover:bg-(--accent-soft)',
+                  )}
+                >
+                  <Icon className="h-[18px] w-[18px]" aria-hidden />
+                </span>
+                {t(labelKey)}
+              </>
+            )}
           </NavLink>
         ))}
       </nav>
@@ -139,26 +152,28 @@ function BottomNav() {
   const moreActive = secondary.some((i) => location.pathname.startsWith(i.to));
 
   const itemClass = (active: boolean) =>
-    cn('flex flex-1 flex-col items-center gap-0.5 pb-1.5 pt-2 text-[11px] font-medium transition-colors', active ? 'text-brand-700 dark:text-brand-300' : 'text-subtle');
+    cn('flex flex-1 flex-col items-center gap-0.5 pb-1.5 pt-2 text-[11px] font-medium transition-colors', active ? 'font-semibold text-(--accent-ink)' : 'text-subtle');
+  const pillClass = (active: boolean) =>
+    cn('grid h-8 w-14 place-items-center rounded-full transition-all duration-300', active ? 'animate-nudge bg-(--accent-soft)' : 'scale-90');
 
   return (
     <>
       <nav aria-label={t('nav.mainNav')} className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 backdrop-blur-md lg:hidden">
         <div className="mx-auto flex max-w-lg">
-          {primary.map(({ to, labelKey, icon: Icon }) => (
-            <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => itemClass(isActive)}>
+          {primary.map(({ to, labelKey, icon: Icon, section }) => (
+            <NavLink key={to} to={to} end={to === '/'} data-section={section} className={({ isActive }) => itemClass(isActive)}>
               {({ isActive }) => (
                 <>
-                  <span className={cn('grid h-7 w-12 place-items-center rounded-full transition-colors', isActive && 'bg-brand-50 dark:bg-brand-500/15')}>
-                    <Icon className="h-5 w-5" aria-hidden />
+                  <span className={pillClass(isActive)}>
+                    <Icon className="h-5 w-5" strokeWidth={isActive ? 2.4 : 2} aria-hidden />
                   </span>
                   {t(labelKey)}
                 </>
               )}
             </NavLink>
           ))}
-          <button type="button" onClick={() => setMoreOpen(true)} className={itemClass(moreActive)} aria-haspopup="dialog">
-            <span className={cn('grid h-7 w-12 place-items-center rounded-full', moreActive && 'bg-brand-50 dark:bg-brand-500/15')}>
+          <button type="button" onClick={() => setMoreOpen(true)} data-section={navItemFor(location.pathname).section} className={itemClass(moreActive)} aria-haspopup="dialog">
+            <span className={pillClass(moreActive)}>
               <MoreHorizontal className="h-5 w-5" aria-hidden />
             </span>
             {t('nav.more')}
@@ -167,16 +182,19 @@ function BottomNav() {
       </nav>
       <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} title={t('nav.more')} size="sm">
         <div className="grid grid-cols-2 gap-3">
-          {secondary.map(({ to, labelKey, icon: Icon }) => (
+          {secondary.map(({ to, labelKey, icon: Icon, section }) => (
             <NavLink
               key={to}
               to={to}
+              data-section={section}
               onClick={() => setMoreOpen(false)}
               className={({ isActive }) =>
-                cn('flex flex-col items-start gap-3 rounded-2xl border p-4 text-sm font-medium', isActive ? 'border-brand-500 bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200' : 'border-line hover:bg-sunken')
+                cn('pressable flex flex-col items-start gap-3 rounded-2xl border p-4 text-sm font-medium', isActive ? 'border-(--accent) bg-(--accent-soft) text-(--accent-ink)' : 'border-line hover:bg-sunken')
               }
             >
-              <Icon className="h-5 w-5" aria-hidden />
+              <span className="grid h-9 w-9 place-items-center rounded-xl bg-(--accent-soft) text-(--accent-ink)">
+                <Icon className="h-5 w-5" aria-hidden />
+              </span>
               {t(labelKey)}
             </NavLink>
           ))}
@@ -199,6 +217,8 @@ function BottomNav() {
 }
 
 export function AppShell() {
+  const location = useLocation();
+  const section = navItemFor(location.pathname).section;
   return (
     <div className="flex min-h-dvh">
       <Sidebar />
@@ -206,14 +226,18 @@ export function AppShell() {
         <MobileTopBar />
         <DemoBanner />
         <OfflineBanner />
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8">
-          <Suspense fallback={<PageSkeleton />}>
-            <Outlet />
-          </Suspense>
+        <main data-section={section} className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8">
+          {/* keyed by path: every screen change replays a short slide-in */}
+          <div key={location.pathname} className="animate-page">
+            <Suspense fallback={<PageSkeleton />}>
+              <Outlet />
+            </Suspense>
+          </div>
         </main>
       </div>
       <BottomNav />
       <ReminderWatcher />
+      <Celebration />
     </div>
   );
 }

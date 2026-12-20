@@ -14,6 +14,7 @@ import type {
   InvitationPreview,
   MaintenanceReport,
   Member,
+  MemberAbsence,
   Profile,
   RotationSettings,
   Settlement,
@@ -36,6 +37,7 @@ const REALTIME_TABLES = [
   'calendar_events',
   'shopping_items',
   'maintenance_reports',
+  'member_absences',
   'activity_logs',
 ] as const;
 
@@ -211,6 +213,7 @@ export class SupabaseRepository implements Repository {
       shopping,
       reports,
       activity,
+      absences,
     ] = await Promise.all([
       sb.from('apartments').select('*').eq('id', apartmentId).single().then(check),
       byApt('apartment_members', '*, profile:profiles(id, display_name, avatar_color)').order('joined_at').then(check),
@@ -227,6 +230,11 @@ export class SupabaseRepository implements Repository {
       fetchAll((f, t) => byApt('shopping_items').order('created_at', { ascending: false }).order('id').range(f, t)),
       byApt('maintenance_reports').order('created_at', { ascending: false }).then(check),
       byApt('activity_logs').order('created_at', { ascending: false }).limit(300).then(check),
+      // recent and future absences only; tolerated if the table is not there yet (app must not break)
+      byApt('member_absences')
+        .gte('ends_on', new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10))
+        .order('starts_on')
+        .then((r) => (r.error ? [] : r.data)),
     ]);
 
     type Row = Record<string, unknown>;
@@ -249,6 +257,7 @@ export class SupabaseRepository implements Repository {
         estimated_price: toNum(s.estimated_price),
       })) as unknown as ShoppingItem[],
       reports: reports as unknown as MaintenanceReport[],
+      absences: absences as unknown as MemberAbsence[],
       activity: activity as unknown as ActivityLog[],
       fetchedAt: new Date().toISOString(),
     };
@@ -318,6 +327,20 @@ export class SupabaseRepository implements Repository {
   }
   async swapAssignments(a: UUID, b: UUID) {
     check(await this.sb.rpc('swap_assignments', { p_a: a, p_b: b }));
+  }
+  async reassignAssignments(changes: { id: UUID; assignee_id: UUID }[]) {
+    // a handful of turns at most: one small update each, only while still pending
+    for (const c of changes) {
+      check(await this.sb.from('chore_assignments').update({ assignee_id: c.assignee_id }).eq('id', c.id).eq('status', 'pending'));
+    }
+  }
+
+  // ---------------------------------------------------------------- away from home
+  async addAbsence(apartmentId: UUID, input: Parameters<Repository['addAbsence']>[1]): Promise<MemberAbsence> {
+    return check(await this.sb.from('member_absences').insert({ apartment_id: apartmentId, ...input }).select('*').single()) as MemberAbsence;
+  }
+  async deleteAbsence(id: UUID) {
+    check(await this.sb.from('member_absences').delete().eq('id', id));
   }
 
   // ---------------------------------------------------------------- finances
