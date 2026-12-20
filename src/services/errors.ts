@@ -30,6 +30,8 @@ const KNOWN_CODES = [
   'expense_shares_mismatch',
   'too_many_apartments',
   'not_a_member',
+  'own_turn',
+  'not_pending',
   'forbidden',
 ] as const;
 

@@ -36,6 +36,69 @@ export function coverFor(order: readonly UUID[], absentId: UUID, date: ISODate, 
   return null;
 }
 
+/** Turns of `absentId` that someone else actually did while they were away (covers, not swaps). */
+export function coveredTurns(assignments: readonly ChoreAssignment[], absence: AbsenceRange): ChoreAssignment[] {
+  return assignments.filter(
+    (a) =>
+      a.original_assignee_id === absence.user_id &&
+      a.assignee_id !== absence.user_id &&
+      a.swapped_at === null &&
+      a.status === 'done' &&
+      a.due_date >= absence.starts_on &&
+      a.due_date <= absence.ends_on,
+  );
+}
+
+export interface CompensationPlan {
+  /** Who covered, and how many turns each. */
+  coveredBy: { userId: UUID; count: number }[];
+  /** Pending turns that go to the roomie who came back (one per covered turn, when available). */
+  changes: { id: UUID; assignee_id: UUID }[];
+}
+
+/**
+ * Compensar al volver: for every turn someone covered, the roomie who was away takes one of that
+ * person's next pending turns (earliest first, only chores they take part in, never on days they are
+ * away again, never swapped turns). When there are fewer upcoming turns than covered ones, the plan
+ * hands over what there is.
+ */
+export function planCompensation(params: {
+  absence: AbsenceRange;
+  assignments: readonly ChoreAssignment[];
+  chores: readonly Pick<Chore, 'id' | 'archived_at'>[];
+  absences: readonly AbsenceRange[] | undefined;
+  orderFor: (choreId: UUID) => readonly UUID[];
+  today: ISODate;
+}): CompensationPlan {
+  const { absence, assignments, chores, absences, orderFor, today } = params;
+  const back = absence.user_id;
+  const live = new Set(chores.filter((c) => c.archived_at === null).map((c) => c.id));
+  const counts = new Map<UUID, number>();
+  for (const a of coveredTurns(assignments, absence)) counts.set(a.assignee_id, (counts.get(a.assignee_id) ?? 0) + 1);
+
+  const changes: { id: UUID; assignee_id: UUID }[] = [];
+  for (const [helper, count] of counts) {
+    const candidates = assignments
+      .filter(
+        (a) =>
+          a.assignee_id === helper &&
+          a.original_assignee_id === helper &&
+          a.status === 'pending' &&
+          a.swapped_at === null &&
+          a.due_date >= today &&
+          live.has(a.chore_id) &&
+          orderFor(a.chore_id).includes(back) &&
+          !isAway(absences, back, a.due_date),
+      )
+      .sort((a, b) => a.due_date.localeCompare(b.due_date) || a.id.localeCompare(b.id));
+    for (const a of candidates.slice(0, count)) changes.push({ id: a.id, assignee_id: back });
+  }
+  return {
+    coveredBy: [...counts.entries()].map(([userId, count]) => ({ userId, count })).sort((a, b) => b.count - a.count),
+    changes,
+  };
+}
+
 /** Current and upcoming absences, soonest first. */
 export function activeAbsences(absences: readonly MemberAbsence[] | undefined, today: ISODate): MemberAbsence[] {
   return (absences ?? []).filter((a) => a.ends_on >= today).sort((a, b) => a.starts_on.localeCompare(b.starts_on) || a.ends_on.localeCompare(b.ends_on));

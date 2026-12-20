@@ -97,6 +97,13 @@ export function RotationPanel({ h, viewedWeek }: { h: Household; viewedWeek: str
             onChange={(v) => void h.run((repo) => repo.updateRotation(h.snap.apartment.id, { auto_generate: v }))}
             label={t('chores.autoGenerate')}
           />
+          <Toggle
+            checked={rotation.compensate_absences === true}
+            disabled={!h.canWrite || !h.isOwner}
+            onChange={(v) => void h.run((repo) => repo.updateRotation(h.snap.apartment.id, { compensate_absences: v }))}
+            label={t('away.compensation.setting')}
+            description={h.isOwner ? t('away.compensation.settingHint') : t('away.compensation.settingOwnerOnly')}
+          />
           <Field label={t('chores.threshold')}>
             {(p) => (
               <Select

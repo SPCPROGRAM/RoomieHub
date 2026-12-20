@@ -3,6 +3,7 @@ import type {
   CalendarEvent,
   Category,
   CategoryScope,
+  HouseNote,
   Chore,
   ChoreFrequency,
   ISODate,
@@ -41,8 +42,11 @@ export interface ChoreInput {
   rotation_mode?: Chore['rotation_mode'];
   fixed_assignee_id?: UUID | null;
   participant_ids?: UUID[];
+  due_on?: ISODate | null;
   active?: boolean;
 }
+
+export type HouseNoteInput = Pick<HouseNote, 'kind' | 'title' | 'body' | 'pinned' | 'expires_on'>;
 
 export interface ExpenseInput {
   description: string;
@@ -104,7 +108,7 @@ export interface Repository {
 
   // profile
   getProfile(userId: UUID): Promise<Profile | null>;
-  updateProfile(userId: UUID, patch: Partial<Pick<Profile, 'display_name' | 'avatar_color' | 'locale' | 'notify_daily' | 'notify_due' | 'notify_damage'>>): Promise<void>;
+  updateProfile(userId: UUID, patch: Partial<Pick<Profile, 'display_name' | 'avatar_color' | 'locale' | 'notify_daily' | 'notify_due' | 'notify_damage' | 'notify_nudge' | 'notify_cover'>>): Promise<void>;
 
   // push notifications (this device)
   savePushSubscription(sub: { endpoint: string; p256dh: string; auth: string; userAgent: string | null }): Promise<void>;
@@ -137,7 +141,7 @@ export interface Repository {
   // chores & rotation
   createChore(apartmentId: UUID, input: ChoreInput): Promise<Chore>;
   updateChore(id: UUID, patch: Partial<ChoreInput> & { archived_at?: string | null }): Promise<void>;
-  updateRotation(apartmentId: UUID, patch: Partial<Pick<RotationSettings, 'member_order' | 'anchor_week' | 'auto_generate' | 'repetition_threshold' | 'last_generated_week'>>): Promise<void>;
+  updateRotation(apartmentId: UUID, patch: Partial<Pick<RotationSettings, 'member_order' | 'anchor_week' | 'auto_generate' | 'repetition_threshold' | 'last_generated_week' | 'compensate_absences'>>): Promise<void>;
   insertAssignments(rows: NewAssignment[]): Promise<void>;
   /** Remove PENDING assignments from `weekStart` on (only that week unless `onwards`), optionally of one chore. Done ones stay. */
   deletePendingAssignments(apartmentId: UUID, weekStart: ISODate, opts?: { choreId?: UUID; onwards?: boolean; includeSkipped?: boolean }): Promise<void>;
@@ -149,10 +153,21 @@ export interface Repository {
   swapAssignments(a: UUID, b: UUID): Promise<void>;
   /** Give pending turns to someone else (covering for an absent roomie, or handing them back). */
   reassignAssignments(changes: { id: UUID; assignee_id: UUID }[]): Promise<void>;
+  /** Remind whoever has a pending turn (push). 'already' when someone did it today. */
+  nudgeAssignment(assignmentId: UUID): Promise<'sent' | 'already'>;
+  /** Tell whoever now covers these turns (push). Best effort: never throws. */
+  notifyCover(assignmentIds: UUID[]): Promise<void>;
 
   // away from home
   addAbsence(apartmentId: UUID, input: { user_id: UUID; starts_on: ISODate; ends_on: ISODate; note: string | null }): Promise<MemberAbsence>;
   deleteAbsence(id: UUID): Promise<void>;
+  /** Close an absence after coming back: hand over the given turns (as agreed swaps) and mark it settled. */
+  settleAbsence(id: UUID, changes: { id: UUID; assignee_id: UUID }[]): Promise<void>;
+
+  // house board
+  createNote(apartmentId: UUID, input: HouseNoteInput): Promise<HouseNote>;
+  updateNote(id: UUID, input: Partial<HouseNoteInput>): Promise<void>;
+  deleteNote(id: UUID): Promise<void>;
 
   // finances
   createExpense(apartmentId: UUID, input: ExpenseInput): Promise<UUID>;

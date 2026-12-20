@@ -8,8 +8,10 @@ import type {
   Chore,
   ChoreAssignment,
   ChoreCompletion,
+  ChoreNudge,
   Expense,
   ExpenseShare,
+  HouseNote,
   Invitation,
   InvitationPreview,
   MaintenanceReport,
@@ -38,6 +40,8 @@ const REALTIME_TABLES = [
   'shopping_items',
   'maintenance_reports',
   'member_absences',
+  'chore_nudges',
+  'house_notes',
   'activity_logs',
 ] as const;
 
@@ -214,6 +218,8 @@ export class SupabaseRepository implements Repository {
       reports,
       activity,
       absences,
+      nudges,
+      notes,
     ] = await Promise.all([
       sb.from('apartments').select('*').eq('id', apartmentId).single().then(check),
       byApt('apartment_members', '*, profile:profiles(id, display_name, avatar_color)').order('joined_at').then(check),
@@ -234,6 +240,14 @@ export class SupabaseRepository implements Repository {
       byApt('member_absences')
         .gte('ends_on', new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10))
         .order('starts_on')
+        .then((r) => (r.error ? [] : r.data)),
+      // reminders of the last two days (enough to show "reminded today" in any time zone)
+      byApt('chore_nudges')
+        .gte('sent_on', new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10))
+        .then((r) => (r.error ? [] : r.data)),
+      byApt('house_notes')
+        .order('pinned', { ascending: false })
+        .order('created_at', { ascending: false })
         .then((r) => (r.error ? [] : r.data)),
     ]);
 
@@ -258,6 +272,8 @@ export class SupabaseRepository implements Repository {
       })) as unknown as ShoppingItem[],
       reports: reports as unknown as MaintenanceReport[],
       absences: absences as unknown as MemberAbsence[],
+      nudges: nudges as unknown as ChoreNudge[],
+      notes: notes as unknown as HouseNote[],
       activity: activity as unknown as ActivityLog[],
       fetchedAt: new Date().toISOString(),
     };
@@ -335,12 +351,47 @@ export class SupabaseRepository implements Repository {
     }
   }
 
+  async nudgeAssignment(assignmentId: UUID) {
+    const { data, error } = await this.sb.rpc('nudge_assignment', { p_assignment: assignmentId });
+    if (error) throw error;
+    return data === 'already' ? ('already' as const) : ('sent' as const);
+  }
+  async notifyCover(assignmentIds: UUID[]) {
+    if (assignmentIds.length === 0) return;
+    // best effort: the turns are already reorganised, a missing notice must not look like a failure
+    try {
+      await this.sb.rpc('notify_cover', { p_assignment_ids: assignmentIds });
+    } catch {
+      // ignore
+    }
+  }
+
   // ---------------------------------------------------------------- away from home
   async addAbsence(apartmentId: UUID, input: Parameters<Repository['addAbsence']>[1]): Promise<MemberAbsence> {
     return check(await this.sb.from('member_absences').insert({ apartment_id: apartmentId, ...input }).select('*').single()) as MemberAbsence;
   }
   async deleteAbsence(id: UUID) {
     check(await this.sb.from('member_absences').delete().eq('id', id));
+  }
+  async settleAbsence(id: UUID, changes: { id: UUID; assignee_id: UUID }[]) {
+    const now = new Date().toISOString();
+    // handed over as agreed swaps (swapped_at), so later absence changes never undo them
+    for (const c of changes) {
+      check(await this.sb.from('chore_assignments').update({ assignee_id: c.assignee_id, swapped_at: now }).eq('id', c.id).eq('status', 'pending'));
+    }
+    check(await this.sb.from('member_absences').update({ settled_at: now }).eq('id', id));
+  }
+
+  // ---------------------------------------------------------------- house board
+  async createNote(apartmentId: UUID, input: Parameters<Repository['createNote']>[1]): Promise<HouseNote> {
+    // created_by defaults to the signed-in user (and RLS requires it)
+    return check(await this.sb.from('house_notes').insert({ apartment_id: apartmentId, ...input }).select('*').single()) as HouseNote;
+  }
+  async updateNote(id: UUID, input: Parameters<Repository['updateNote']>[1]) {
+    check(await this.sb.from('house_notes').update(input).eq('id', id));
+  }
+  async deleteNote(id: UUID) {
+    check(await this.sb.from('house_notes').delete().eq('id', id));
   }
 
   // ---------------------------------------------------------------- finances

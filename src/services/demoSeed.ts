@@ -13,8 +13,10 @@ import type {
   Chore,
   ChoreAssignment,
   ChoreCompletion,
+  ChoreNudge,
   Expense,
   ExpenseShare,
+  HouseNote,
   Invitation,
   MaintenanceReport,
   Member,
@@ -52,6 +54,9 @@ export interface DemoDB {
   reports: MaintenanceReport[];
   /** Added in v0.6; demo data saved before has none. */
   absences?: MemberAbsence[];
+  /** Added in v0.6 too. */
+  nudges?: ChoreNudge[];
+  notes?: HouseNote[];
   activity: ActivityLog[];
   nextActivityId: number;
 }
@@ -175,6 +180,14 @@ export function createDemoDB(now: Date = new Date()): DemoDB {
   chore('Sacar basura y reciclaje', cTrash, 'twice_weekly', 2, 1);
   chore('Barrer y trapear zonas comunes', cClean, 'weekly', 0, 2, 7);
   chore('Limpiar nevera', cKitchen, 'monthly', 1, 2, 5);
+  // a one-off errand this week (tomorrow, or today on Sunday so it stays in this week)
+  const errandDay = startOfWeek(addDays(today, 1)) === thisWeek ? addDays(today, 1) : today;
+  Object.assign(chore('Comprar bombillo para la cocina', cKitchen, 'once', 0, 1, 7), {
+    due_on: errandDay,
+    rotation_mode: 'fixed',
+    fixed_assignee_id: m,
+    created_at: at(thisWeek, '08:00:00'),
+  });
 
   for (let w = 0; w <= 3; w++) {
     const week = addDays(anchor, w * 7);
@@ -200,6 +213,27 @@ export function createDemoDB(now: Date = new Date()): DemoDB {
       }
     });
   }
+
+  // -------- house board
+  const note = (kind: HouseNote['kind'], title: string, body: string | null, by: string, pinned = false, expires_on: string | null = null): HouseNote => ({
+    id: newId(),
+    apartment_id: apt,
+    kind,
+    title,
+    body,
+    pinned,
+    expires_on,
+    created_by: by,
+    created_at: at(addDays(today, -3), '09:00:00'),
+    updated_at: at(addDays(today, -3), '09:00:00'),
+  });
+  db.notes = [
+    note('wifi', 'Chapinero-301', 'casa301demo', v),
+    note('notice', 'El martes cortan el agua', 'De 8 a. m. a 4 p. m. Llenemos unos baldes el lunes.', s, true, addDays(today, 5)),
+    note('rule', 'Silencio después de las 10 p. m.', 'Entre semana. Los viernes y sábados hasta la medianoche.', v, true),
+    note('rule', 'Lo que se usa, se lava el mismo día', null, m),
+    note('contact', 'Administración del edificio', 'Doña Marta · 601 555 0123', v),
+  ];
 
   // -------- maintenance
   const leak: MaintenanceReport = {

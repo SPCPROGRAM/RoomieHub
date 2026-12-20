@@ -103,6 +103,12 @@
   --accent-ink: #c2410c;
   --accent-glow: rgb(234 88 12 / 0.18);
 }
+[data-section='house'] {
+  --accent: #d97706;
+  --accent-soft: #fdf3e1;
+  --accent-ink: #b45309;
+  --accent-glow: rgb(217 119 6 / 0.2);
+}
 [data-section='stats'] {
   --accent: #9333ea;
   --accent-soft: #f4eafd;
@@ -149,6 +155,11 @@
   --accent: #fb923c;
   --accent-soft: rgb(251 146 60 / 0.14);
   --accent-ink: #fdba74;
+}
+.dark [data-section='house'] {
+  --accent: #fbbf24;
+  --accent-soft: rgb(251 191 36 / 0.14);
+  --accent-ink: #fcd34d;
 }
 .dark [data-section='stats'] {
   --accent: #c084fc;

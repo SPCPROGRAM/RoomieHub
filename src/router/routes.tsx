@@ -18,6 +18,7 @@ const FinancesPage = lazy(() => import('@/features/finances/FinancesPage'));
 const CalendarPage = lazy(() => import('@/features/calendar/CalendarPage'));
 const ShoppingPage = lazy(() => import('@/features/shopping/ShoppingPage'));
 const StatsPage = lazy(() => import('@/features/stats/StatsPage'));
+const HousePage = lazy(() => import('@/features/house/HousePage'));
 const MaintenancePage = lazy(() => import('@/features/maintenance/MaintenancePage'));
 const SettingsPage = lazy(() => import('@/features/settings/SettingsPage'));
 const AboutPage = lazy(() => import('@/features/about/AboutPage'));
@@ -50,6 +51,7 @@ export const routes: RouteObject[] = [
           { path: 'finances', element: features.finances ? <FinancesPage /> : <Navigate to="/" replace /> },
           { path: 'calendar', element: <CalendarPage /> },
           { path: 'shopping', element: features.shopping ? <ShoppingPage /> : <Navigate to="/" replace /> },
+          { path: 'house', element: <HousePage /> },
           { path: 'stats', element: <StatsPage /> },
           { path: 'maintenance', element: <MaintenancePage /> },
           { path: 'settings', element: <SettingsPage /> },

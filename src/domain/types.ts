@@ -21,6 +21,8 @@ export interface Profile {
   notify_daily?: boolean;
   notify_due?: boolean;
   notify_damage?: boolean;
+  notify_nudge?: boolean;
+  notify_cover?: boolean;
   created_at: ISODateTime;
   updated_at: ISODateTime;
 }
@@ -78,7 +80,8 @@ export interface Category {
   created_at: ISODateTime;
 }
 
-export type ChoreFrequency = 'daily' | 'twice_weekly' | 'weekly' | 'biweekly' | 'monthly' | 'custom_days';
+/** 'once': a one-off task (due_on), done by one person (rotation_mode 'fixed'). */
+export type ChoreFrequency = 'daily' | 'twice_weekly' | 'weekly' | 'biweekly' | 'monthly' | 'custom_days' | 'once';
 /** weekly: same person all cycle · per_occurrence: next person every time · fixed: always one person */
 export type RotationMode = 'weekly' | 'per_occurrence' | 'fixed';
 
@@ -98,6 +101,8 @@ export interface Chore {
   fixed_assignee_id: UUID | null;
   /** Members who take part in this chore's rotation; empty = everyone. */
   participant_ids: UUID[];
+  /** Date of a one-off task (frequency 'once'); null for recurring chores. */
+  due_on?: ISODate | null;
   effort: number;
   active: boolean;
   archived_at: ISODateTime | null;
@@ -113,6 +118,8 @@ export interface RotationSettings {
   auto_generate: boolean;
   repetition_threshold: number;
   last_generated_week: ISODate | null;
+  /** Who was away gives back the covered turns afterwards (off by default). */
+  compensate_absences?: boolean;
   updated_at: ISODateTime;
 }
 
@@ -259,6 +266,36 @@ export interface MemberAbsence {
   note: string | null;
   created_by: UUID | null;
   created_at: ISODateTime;
+  /** The roomie gave back the covered turns (or chose not to). */
+  settled_at?: ISODateTime | null;
+}
+
+/** A roomie reminded someone of a pending turn (one per turn per day). */
+export interface ChoreNudge {
+  id: UUID;
+  apartment_id: UUID;
+  assignment_id: UUID;
+  sent_by: UUID | null;
+  sent_to: UUID;
+  sent_on: ISODate;
+  created_at: ISODateTime;
+}
+
+export type HouseNoteKind = 'wifi' | 'rule' | 'contact' | 'notice';
+
+/** Something pinned on the house board: WiFi, a rule, a useful contact or a notice. */
+export interface HouseNote {
+  id: UUID;
+  apartment_id: UUID;
+  kind: HouseNoteKind;
+  title: string;
+  body: string | null;
+  pinned: boolean;
+  /** Notices disappear after this date. */
+  expires_on: ISODate | null;
+  created_by: UUID | null;
+  created_at: ISODateTime;
+  updated_at: ISODateTime;
 }
 
 /** Everything the app needs for one apartment, loaded at once (households are small). */
@@ -279,6 +316,10 @@ export interface Snapshot {
   reports: MaintenanceReport[];
   /** Optional: snapshots cached by older versions (or a database without the table) have none. */
   absences?: MemberAbsence[];
+  /** Reminders sent today and yesterday (optional, like absences). */
+  nudges?: ChoreNudge[];
+  /** House board (optional, like absences). */
+  notes?: HouseNote[];
   activity: ActivityLog[];
   fetchedAt: ISODateTime;
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Trash2 } from 'lucide-react';
+import { CalendarCheck, Repeat, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { MemberChips } from '@/components/shared/MemberChips';
 import { Avatar } from '@/components/ui/Avatar';
@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { Field, Input, Select, Textarea } from '@/components/ui/Field';
 import { Sheet } from '@/components/ui/Sheet';
-import { formatDate, startOfWeek, todayISO } from '@/domain/dates';
+import { addDays, formatDate, isoWeekday, startOfWeek, todayISO } from '@/domain/dates';
 import { generateWeekAssignments, nextRotationOffset } from '@/domain/rotation';
 import { choreSchema, type ChoreValues } from '@/domain/schemas';
 import type { Chore, RotationMode } from '@/domain/types';
@@ -25,30 +25,64 @@ const DAY_PRESETS: { key: string; days: string[] }[] = [
   { key: 'weekend', days: ['6', '7'] },
 ];
 const MODES: RotationMode[] = ['per_occurrence', 'weekly', 'fixed'];
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-export function ChoreFormSheet({ h, open, onClose, chore }: { h: Household; open: boolean; onClose: () => void; chore: Chore | null }) {
+/** Next Saturday (today if it is Saturday). */
+const nextSaturday = (today: string) => addDays(today, (6 - isoWeekday(today) + 7) % 7);
+
+export function ChoreFormSheet({
+  h,
+  open,
+  onClose,
+  chore,
+  initialKind = 'recurring',
+}: {
+  h: Household;
+  open: boolean;
+  onClose: () => void;
+  chore: Chore | null;
+  /** New chores: start as a recurring chore or as a one-off task. */
+  initialKind?: 'recurring' | 'once';
+}) {
   const { t } = useTranslation();
   const confirm = useConfirm();
   const { register, handleSubmit, reset, watch, control, setValue, formState } = useForm<ChoreValues>({ resolver: zodResolver(choreSchema) });
   const values = watch();
   const frequency = values.frequency;
   const mode = values.rotationMode;
+  const isOnce = frequency === 'once';
+  const today = todayISO();
 
   useEffect(() => {
     if (!open) return;
+    const once = chore ? chore.frequency === 'once' : initialKind === 'once';
     reset({
       title: chore?.title ?? '',
       description: chore?.description ?? '',
       categoryId: chore?.category_id ?? '',
-      frequency: chore?.frequency ?? 'daily',
+      frequency: chore?.frequency ?? (once ? 'once' : 'daily'),
+      dueOn: chore?.due_on ?? todayISO(),
       scheduleDays: (chore?.schedule_days?.length ? chore.schedule_days : [1, 3, 5]).map(String),
-      rotationMode: chore?.rotation_mode ?? 'per_occurrence',
-      fixedAssigneeId: chore?.fixed_assignee_id ?? '',
+      rotationMode: chore?.rotation_mode ?? (once ? 'fixed' : 'per_occurrence'),
+      fixedAssigneeId: chore?.fixed_assignee_id ?? (once ? h.userId : ''),
       participantIds: chore?.participant_ids ?? [],
       dueWeekday: String(chore?.due_weekday ?? 7),
-      effort: String(chore?.effort ?? 2),
+      effort: String(chore?.effort ?? (once ? 1 : 2)),
     });
-  }, [open, chore, reset]);
+  }, [open, chore, reset, initialKind, h.userId]);
+
+  /** Switch a new chore between "repeats" and "just once". */
+  const setKind = (kind: 'recurring' | 'once') => {
+    if (kind === 'once') {
+      setValue('frequency', 'once');
+      setValue('rotationMode', 'fixed');
+      if (!values.fixedAssigneeId) setValue('fixedAssigneeId', h.userId);
+      if (!ISO_DATE.test(values.dueOn ?? '')) setValue('dueOn', today);
+    } else {
+      setValue('frequency', 'daily');
+      setValue('rotationMode', 'per_occurrence');
+    }
+  };
 
   const activeIds = h.activeMembers.map((m) => m.user_id);
   const participantsToStore = (v: Pick<ChoreValues, 'rotationMode' | 'participantIds'>): string[] => {
@@ -57,11 +91,32 @@ export function ChoreFormSheet({ h, open, onClose, chore }: { h: Household; open
     return chosen.length >= activeIds.length ? [] : chosen;
   };
 
-  const toInput = (v: ChoreValues) => ({
+  const toInput = (v: ChoreValues) => {
+    if (v.frequency === 'once') {
+      const due = ISO_DATE.test(v.dueOn) ? v.dueOn : today;
+      return {
+        title: v.title.trim(),
+        description: v.description.trim() || null,
+        category_id: v.categoryId || null,
+        frequency: 'once' as const,
+        due_on: due,
+        schedule_days: [] as number[],
+        rotation_mode: 'fixed' as const,
+        fixed_assignee_id: v.fixedAssigneeId || h.userId,
+        participant_ids: [] as string[],
+        due_weekday: isoWeekday(due),
+        effort: Number(v.effort),
+      };
+    }
+    return recurringInput(v);
+  };
+
+  const recurringInput = (v: ChoreValues) => ({
     title: v.title.trim(),
     description: v.description.trim() || null,
     category_id: v.categoryId || null,
     frequency: v.frequency,
+    due_on: null,
     schedule_days: v.frequency === 'custom_days' ? v.scheduleDays.map(Number).sort((a, b) => a - b) : [],
     rotation_mode: v.rotationMode,
     fixed_assignee_id: v.rotationMode === 'fixed' ? v.fixedAssigneeId || null : null,
@@ -74,7 +129,7 @@ export function ChoreFormSheet({ h, open, onClose, chore }: { h: Household; open
   // live preview: who does what this week with the current form values
   const preview = useMemo(() => {
     if (!open || !values.frequency || !values.rotationMode) return [];
-    const input = toInput({ ...values, title: values.title ?? '', description: values.description ?? '', scheduleDays: values.scheduleDays ?? [] });
+    const input = toInput({ ...values, title: values.title ?? '', description: values.description ?? '', scheduleDays: values.scheduleDays ?? [], dueOn: values.dueOn ?? '' });
     const draft: Chore = {
       ...input,
       id: chore?.id ?? 'preview',
@@ -89,7 +144,8 @@ export function ChoreFormSheet({ h, open, onClose, chore }: { h: Household; open
     return generateWeekAssignments({
       absences: h.snap.absences,
       apartmentId: h.snap.apartment.id,
-      weekStart: startOfWeek(todayISO()),
+      // a one-off task is previewed in the week of its date
+      weekStart: startOfWeek(input.due_on ?? todayISO()),
       chores: [draft],
       rotation: { ...h.snap.rotation, member_order: activeOrder(h) },
       existing: [],
@@ -105,6 +161,7 @@ export function ChoreFormSheet({ h, open, onClose, chore }: { h: Household; open
         chore.due_weekday !== input.due_weekday ||
         (chore.rotation_mode ?? 'weekly') !== input.rotation_mode ||
         (chore.fixed_assignee_id ?? null) !== input.fixed_assignee_id ||
+        (chore.due_on ?? null) !== input.due_on ||
         JSON.stringify(chore.participant_ids ?? []) !== JSON.stringify(input.participant_ids) ||
         JSON.stringify(chore.schedule_days ?? []) !== JSON.stringify(input.schedule_days));
 
@@ -141,7 +198,7 @@ export function ChoreFormSheet({ h, open, onClose, chore }: { h: Household; open
     <Sheet
       open={open}
       onClose={onClose}
-      title={chore ? t('chores.editChore') : t('chores.newChore')}
+      title={chore ? (isOnce ? t('chores.once.edit') : t('chores.editChore')) : isOnce ? t('chores.once.new') : t('chores.newChore')}
       footer={
         <>
           {chore && (
@@ -159,96 +216,67 @@ export function ChoreFormSheet({ h, open, onClose, chore }: { h: Household; open
       }
     >
       <form id="chore-form" onSubmit={onSubmit} noValidate className="space-y-5">
+        {!chore && (
+          <div role="radiogroup" aria-label={t('chores.once.kind')} className="grid grid-cols-2 gap-2">
+            {(['recurring', 'once'] as const).map((kind) => {
+              const active = (kind === 'once') === isOnce;
+              const Icon = kind === 'once' ? CalendarCheck : Repeat;
+              return (
+                <button
+                  key={kind}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setKind(kind)}
+                  className={cn(
+                    'pressable flex items-center gap-2.5 rounded-xl border px-3 py-3 text-left transition-colors',
+                    active ? 'border-brand-500 bg-brand-50 dark:bg-brand-500/10' : 'border-line hover:bg-sunken',
+                  )}
+                >
+                  <Icon className={cn('h-5 w-5 shrink-0', active ? 'text-brand-600 dark:text-brand-300' : 'text-subtle')} aria-hidden />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold">{t(`chores.once.${kind}`)}</span>
+                    <span className="block text-xs text-muted">{t(`chores.once.${kind}Hint`)}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         <Field label={t('chores.choreTitle')} error={formState.errors.title?.message}>
-          {(p) => <Input {...p} placeholder={t('chores.titlePlaceholder')} {...register('title')} />}
+          {(p) => <Input {...p} placeholder={isOnce ? t('chores.once.titlePlaceholder') : t('chores.titlePlaceholder')} {...register('title')} />}
         </Field>
 
-        {/* when */}
-        <div className="space-y-3">
-          <Field label={t('chores.frequency')}>
-            {(p) => (
-              <Select {...p} {...register('frequency')}>
-                {FREQUENCIES.map((f) => (
-                  <option key={f} value={f}>
-                    {t(`chores.freq.${f}`)}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          {frequency === 'custom_days' && (
-            <div className="space-y-2" role="group" aria-label={t('chores.pickDays')}>
-              <div className="flex gap-1.5">
-                {WEEKDAYS.map((d) => (
-                  <button
-                    key={d}
-                    type="button"
-                    aria-pressed={days.includes(d)}
-                    title={t(`chores.weekdays.${d}`)}
-                    onClick={() => toggleDay(d)}
-                    className={cn(
-                      'grid h-10 flex-1 place-items-center rounded-xl border text-sm font-semibold transition-colors',
-                      days.includes(d) ? 'border-brand-500 bg-brand-600 text-white dark:bg-brand-500 dark:text-brand-950' : 'border-line text-muted hover:bg-sunken',
-                    )}
-                  >
-                    {t(`chores.weekdayShort.${d}`)}
-                  </button>
-                ))}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {DAY_PRESETS.map((preset) => (
-                  <button key={preset.key} type="button" onClick={() => setValue('scheduleDays', preset.days, { shouldValidate: true })} className="rounded-full border border-line px-3 py-1 text-xs font-medium text-muted hover:bg-sunken">
-                    {t(`chores.presets.${preset.key}`)}
-                  </button>
-                ))}
-              </div>
-              {formState.errors.scheduleDays?.message && <p className="text-xs font-medium text-rose-600">{t(formState.errors.scheduleDays.message)}</p>}
-            </div>
-          )}
-          {(frequency === 'weekly' || frequency === 'biweekly' || frequency === 'monthly') && (
-            <Field label={t('chores.dueWeekday')}>
-              {(p) => (
-                <Select {...p} {...register('dueWeekday')}>
-                  {WEEKDAYS.map((d) => (
-                    <option key={d} value={d}>
-                      {t(`chores.weekdays.${d}`)}
-                    </option>
-                  ))}
-                </Select>
-              )}
+        {isOnce && (
+          <div className="space-y-3">
+            <Field label={t('chores.once.when')} error={formState.errors.dueOn?.message ? t(formState.errors.dueOn.message) : undefined}>
+              {(p) => <Input {...p} type="date" min={chore?.due_on && chore.due_on < today ? chore.due_on : today} {...register('dueOn')} />}
             </Field>
-          )}
-        </div>
-
-        {/* who */}
-        <div className="space-y-2">
-          <p className="text-sm font-medium">{t('chores.whoDoesIt')}</p>
-          <Controller
-            control={control}
-            name="rotationMode"
-            render={({ field }) => (
-              <div role="radiogroup" aria-label={t('chores.whoDoesIt')} className="grid gap-2">
-                {MODES.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    role="radio"
-                    aria-checked={field.value === m}
-                    onClick={() => field.onChange(m)}
-                    className={cn('rounded-xl border px-4 py-3 text-left transition-colors', field.value === m ? 'border-brand-500 bg-brand-50 dark:bg-brand-500/10' : 'border-line hover:bg-sunken')}
-                  >
-                    <span className="block text-sm font-semibold">{t(`chores.modes.${m}.title`)}</span>
-                    <span className="mt-0.5 block text-xs text-muted">{t(`chores.modes.${m}.hint`)}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          />
-          {mode === 'fixed' && (
-            <Field label={t('chores.fixedPerson')} error={formState.errors.fixedAssigneeId?.message}>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { key: 'today', date: today },
+                { key: 'tomorrow', date: addDays(today, 1) },
+                { key: 'saturday', date: nextSaturday(addDays(today, 1)) },
+                { key: 'inAWeek', date: addDays(today, 7) },
+              ].map((chip) => (
+                <button
+                  key={chip.key}
+                  type="button"
+                  aria-pressed={values.dueOn === chip.date}
+                  onClick={() => setValue('dueOn', chip.date, { shouldValidate: formState.isSubmitted })}
+                  className={cn(
+                    'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+                    values.dueOn === chip.date ? 'border-brand-500 bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200' : 'border-line text-muted hover:bg-sunken',
+                  )}
+                >
+                  {t(`chores.once.chips.${chip.key}`)}
+                </button>
+              ))}
+            </div>
+            <Field label={t('chores.once.who')} error={formState.errors.fixedAssigneeId?.message}>
               {(p) => (
                 <Select {...p} {...register('fixedAssigneeId')}>
-                  <option value="">{t('chores.choosePerson')}</option>
                   {h.orderedMembers.map((m) => (
                     <option key={m.user_id} value={m.user_id}>
                       {h.fullNameOf(m.user_id)}
@@ -257,53 +285,154 @@ export function ChoreFormSheet({ h, open, onClose, chore }: { h: Household; open
                 </Select>
               )}
             </Field>
-          )}
-          {mode && mode !== 'fixed' && h.activeMembers.length > 2 && (
+          </div>
+        )}
+
+        {/* when */}
+        {!isOnce && (
+          <div className="space-y-3">
+            <Field label={t('chores.frequency')}>
+              {(p) => (
+                <Select {...p} {...register('frequency')}>
+                  {FREQUENCIES.map((f) => (
+                    <option key={f} value={f}>
+                      {t(`chores.freq.${f}`)}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            {frequency === 'custom_days' && (
+              <div className="space-y-2" role="group" aria-label={t('chores.pickDays')}>
+                <div className="flex gap-1.5">
+                  {WEEKDAYS.map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      aria-pressed={days.includes(d)}
+                      title={t(`chores.weekdays.${d}`)}
+                      onClick={() => toggleDay(d)}
+                      className={cn(
+                        'grid h-10 flex-1 place-items-center rounded-xl border text-sm font-semibold transition-colors',
+                        days.includes(d) ? 'border-brand-500 bg-brand-600 text-white dark:bg-brand-500 dark:text-brand-950' : 'border-line text-muted hover:bg-sunken',
+                      )}
+                    >
+                      {t(`chores.weekdayShort.${d}`)}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {DAY_PRESETS.map((preset) => (
+                    <button key={preset.key} type="button" onClick={() => setValue('scheduleDays', preset.days, { shouldValidate: true })} className="rounded-full border border-line px-3 py-1 text-xs font-medium text-muted hover:bg-sunken">
+                      {t(`chores.presets.${preset.key}`)}
+                    </button>
+                  ))}
+                </div>
+                {formState.errors.scheduleDays?.message && <p className="text-xs font-medium text-rose-600">{t(formState.errors.scheduleDays.message)}</p>}
+              </div>
+            )}
+            {(frequency === 'weekly' || frequency === 'biweekly' || frequency === 'monthly') && (
+              <Field label={t('chores.dueWeekday')}>
+                {(p) => (
+                  <Select {...p} {...register('dueWeekday')}>
+                    {WEEKDAYS.map((d) => (
+                      <option key={d} value={d}>
+                        {t(`chores.weekdays.${d}`)}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            )}
+          </div>
+        )}
+
+        {/* who */}
+        {!isOnce && (
+          <div className="space-y-2">
+            <p className="text-sm font-medium">{t('chores.whoDoesIt')}</p>
             <Controller
               control={control}
-              name="participantIds"
-              render={({ field }) => {
-                const chosen = participantsToStore({ rotationMode: mode, participantIds: field.value });
-                return (
-                  <div className="space-y-2 pt-2">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <p className="text-sm font-medium">{t('chores.participants')}</p>
-                      <span className="text-xs text-muted">
-                        {chosen.length === 0 ? t('chores.participantsAll') : t('chores.participantsCount', { count: chosen.length, total: activeIds.length })}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        aria-pressed={chosen.length === 0}
-                        onClick={() => field.onChange([])}
-                        className={cn(
-                          'rounded-full border px-3 py-1 text-sm font-medium transition-colors',
-                          chosen.length === 0 ? 'border-brand-500 bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200' : 'border-line text-muted hover:bg-sunken',
-                        )}
-                      >
-                        {t('chores.participantsAll')}
-                      </button>
-                    </div>
-                    <MemberChips members={h.orderedMembers} value={chosen} onChange={field.onChange} labelOf={h.nameOf} />
-                    <p className="text-xs text-muted">{t('chores.participantsHint')}</p>
-                  </div>
-                );
-              }}
+              name="rotationMode"
+              render={({ field }) => (
+                <div role="radiogroup" aria-label={t('chores.whoDoesIt')} className="grid gap-2">
+                  {MODES.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      role="radio"
+                      aria-checked={field.value === m}
+                      onClick={() => field.onChange(m)}
+                      className={cn('rounded-xl border px-4 py-3 text-left transition-colors', field.value === m ? 'border-brand-500 bg-brand-50 dark:bg-brand-500/10' : 'border-line hover:bg-sunken')}
+                    >
+                      <span className="block text-sm font-semibold">{t(`chores.modes.${m}.title`)}</span>
+                      <span className="mt-0.5 block text-xs text-muted">{t(`chores.modes.${m}.hint`)}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             />
-          )}
-        </div>
+            {mode === 'fixed' && (
+              <Field label={t('chores.fixedPerson')} error={formState.errors.fixedAssigneeId?.message}>
+                {(p) => (
+                  <Select {...p} {...register('fixedAssigneeId')}>
+                    <option value="">{t('chores.choosePerson')}</option>
+                    {h.orderedMembers.map((m) => (
+                      <option key={m.user_id} value={m.user_id}>
+                        {h.fullNameOf(m.user_id)}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            )}
+            {mode && mode !== 'fixed' && h.activeMembers.length > 2 && (
+              <Controller
+                control={control}
+                name="participantIds"
+                render={({ field }) => {
+                  const chosen = participantsToStore({ rotationMode: mode, participantIds: field.value });
+                  return (
+                    <div className="space-y-2 pt-2">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="text-sm font-medium">{t('chores.participants')}</p>
+                        <span className="text-xs text-muted">
+                          {chosen.length === 0 ? t('chores.participantsAll') : t('chores.participantsCount', { count: chosen.length, total: activeIds.length })}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          aria-pressed={chosen.length === 0}
+                          onClick={() => field.onChange([])}
+                          className={cn(
+                            'rounded-full border px-3 py-1 text-sm font-medium transition-colors',
+                            chosen.length === 0 ? 'border-brand-500 bg-brand-50 text-brand-800 dark:bg-brand-500/10 dark:text-brand-200' : 'border-line text-muted hover:bg-sunken',
+                          )}
+                        >
+                          {t('chores.participantsAll')}
+                        </button>
+                      </div>
+                      <MemberChips members={h.orderedMembers} value={chosen} onChange={field.onChange} labelOf={h.nameOf} />
+                      <p className="text-xs text-muted">{t('chores.participantsHint')}</p>
+                    </div>
+                  );
+                }}
+              />
+            )}
+          </div>
+        )}
 
         {preview.length > 0 && (
           <div className="rounded-xl bg-sunken px-4 py-3">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-subtle">{t('chores.previewThisWeek')}</p>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-subtle">{isOnce ? t('chores.once.preview') : t('chores.previewThisWeek')}</p>
             <ul className="flex flex-wrap gap-2">
               {preview.map((a) => {
                 const m = h.memberById.get(a.assignee_id);
                 return (
                   <li key={a.occurrence} className="flex items-center gap-1.5 rounded-full bg-surface py-1 pl-1 pr-2.5 text-xs">
                     {m && <Avatar name={m.profile.display_name} color={m.profile.avatar_color} size="xs" />}
-                    <span className="font-medium first-letter:uppercase">{formatDate(a.due_date, h.intl, { weekday: 'short' })}</span>
+                    <span className="font-medium first-letter:uppercase">{formatDate(a.due_date, h.intl, isOnce ? { weekday: 'short', day: 'numeric', month: 'short' } : { weekday: 'short' })}</span>
                     <span className="text-muted">{h.nameOf(a.assignee_id)}</span>
                   </li>
                 );

@@ -14,6 +14,7 @@ Migraciones en [`supabase/migrations`](../supabase/migrations):
 | `20261126000003_chore_scheduling.sql` | Días específicos, modos de rotación y persona fija en tareas |
 | `20261212000001_more_roomies.sql` | Hasta 20 integrantes e invitaciones de hasta 20 usos, 12 colores, color libre al unirse (trigger `assign_member_color`), `chores.participant_ids` |
 | `20261219000001_member_absences.sql` | Tabla `member_absences` (fuera de casa): RLS (cada quien la suya, el administrador la de cualquiera), permisos explícitos y Realtime |
+| `20261225000001_convivencia.sql` | v0.6: `chore_nudges` + `nudge_assignment()` (recordar, uno por turno al día), `notify_cover()` (aviso a quien cubre), `call_notify()` (llama a la función `notify` con los secretos de Vault), frecuencia `once` + `chores.due_on`, tabla `house_notes` (tablero), `rotation_settings.compensate_absences`, `member_absences.settled_at`, preferencias `notify_nudge` / `notify_cover` |
 
 ## Diagrama entidad-relación
 
@@ -64,7 +65,9 @@ erDiagram
 | `calendar_events` | Eventos, pagos, recordatorios | Recurrencia, visibilidad `shared`/`private` |
 | `shopping_items` | Lista de mercado | Coherencia `status`/`purchased_at` |
 | `maintenance_reports` | Daños | Hasta 6 rutas de foto; `resolved_at` automático |
-| `member_absences` | Ausencias («fuera de casa») | Rango de fechas incluido; los turnos se cubren con `original_assignee_id` = el ausente |
+| `member_absences` | Ausencias («fuera de casa») | Rango de fechas incluido; los turnos se cubren con `original_assignee_id` = el ausente; `settled_at` = ya se compensó (o se decidió no hacerlo) |
+| `chore_nudges` | Recordatorios de un turno | Solo se escriben con `nudge_assignment()`; único por (turno, día) |
+| `house_notes` | Tablero del hogar | `kind`: wifi, rule, contact, notice; `expires_on` oculta avisos vencidos; edita el autor o el administrador; el autor no se puede cambiar |
 | `activity_logs` | Historial | Escrito solo por triggers; diff de cambios en `changes` |
 
 ## Funciones (RPC)

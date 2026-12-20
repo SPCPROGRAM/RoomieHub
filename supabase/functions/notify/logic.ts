@@ -106,6 +106,50 @@ export function buildDamageNotice(
   return result;
 }
 
+/** A roomie reminds you of one of your turns. */
+export function buildNudgeNotice(
+  nudge: { id: string; chore_title: string; due_date: string },
+  senderName: string,
+  recipient: Recipient,
+  today: string,
+): Message {
+  const es = recipient.locale !== 'en';
+  const when =
+    nudge.due_date < today ? (es ? 'atrasada' : 'overdue') : nudge.due_date === today ? (es ? 'vence hoy' : 'due today') : es ? 'vence pronto' : 'due soon';
+  return {
+    title: es ? `${senderName} te recuerda` : `${senderName} reminds you`,
+    body: `${nudge.chore_title} (${when})`,
+    url: '/chores',
+    tag: `nudge-${nudge.id}`,
+  };
+}
+
+/** "sáb 19" / "Sat 19" for a calendar date. */
+export function shortDay(date: string, locale: Locale): string {
+  return new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'es-CO', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })
+    .format(new Date(`${date}T12:00:00Z`))
+    .replace('.', '')
+    .replace(',', '');
+}
+
+/** You take over turns of a roomie who is away. One notice per person, listing the turns. */
+export function buildCoverNotice(
+  turns: { chore_title: string; due_date: string; absent_name: string }[],
+  recipient: Recipient,
+): Message | null {
+  if (turns.length === 0) return null;
+  const es = recipient.locale !== 'en';
+  const names = [...new Set(turns.map((t) => t.absent_name))];
+  const who = names.length === 1 ? names[0]! : es ? 'a otros roomies' : 'other roomies';
+  const sorted = [...turns].sort((a, b) => a.due_date.localeCompare(b.due_date));
+  return {
+    title: es ? `Cubres a ${who}` : `You cover for ${who}`,
+    body: listTitles(sorted.map((t) => `${t.chore_title} (${shortDay(t.due_date, recipient.locale)})`), recipient.locale),
+    url: '/chores',
+    tag: `cover-${sorted.map((t) => t.due_date).join('-').slice(0, 60)}`,
+  };
+}
+
 export function testMessage(locale: Locale): Message {
   return locale === 'en'
     ? { title: 'Notifications are on', body: 'RoomieHub will notify you on this device.', url: '/settings', tag: 'test' }
@@ -113,6 +157,6 @@ export function testMessage(locale: Locale): Message {
 }
 
 /** Key stored in notification_deliveries so each notice is sent at most once per person. */
-export function dedupeKey(job: 'daily' | 'due' | 'damage', ref: string): string {
+export function dedupeKey(job: 'daily' | 'due' | 'damage' | 'nudge' | 'cover', ref: string): string {
   return `${job}:${ref}`;
 }
