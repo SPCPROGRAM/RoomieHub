@@ -5,7 +5,7 @@
  */
 import { startOfWeek, todayISO } from '@/domain/dates';
 import { splitEqually } from '@/domain/money';
-import type { ActivityLog, Apartment, Category, Invitation, Member, MemberAbsence, PaletteColor, Snapshot, UUID } from '@/domain/types';
+import type { ActivityLog, Apartment, Category, HouseNote, Invitation, Member, MemberAbsence, PaletteColor, Snapshot, UUID } from '@/domain/types';
 import { newId, newInviteCode } from '@/lib/id';
 import { createDemoDB, DEMO_USERS, type DemoDB } from './demoSeed';
 import { AppError } from './errors';
@@ -360,6 +360,8 @@ export class DemoRepository implements Repository {
       shopping: of(this.db.shopping).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
       reports: of(this.db.reports).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
       absences: of(this.db.absences ?? []).sort((a, b) => a.starts_on.localeCompare(b.starts_on)),
+      nudges: of(this.db.nudges ?? []),
+      notes: of(this.db.notes ?? []).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.created_at.localeCompare(a.created_at)),
       activity: of(this.db.activity).sort((a, b) => b.id - a.id).slice(0, 300),
       fetchedAt: now,
     };
@@ -693,6 +695,66 @@ export class DemoRepository implements Repository {
     const a = this.find(this.db.absences ?? [], id);
     this.requireMember(a.apartment_id);
     this.db.absences = (this.db.absences ?? []).filter((x) => x.id !== id);
+    this.commit();
+  }
+
+  async settleAbsence(id: UUID, changes: { id: UUID; assignee_id: UUID }[]) {
+    const absence = this.find(this.db.absences ?? [], id);
+    this.requireMember(absence.apartment_id);
+    const now = nowIso();
+    for (const c of changes) {
+      const a = this.find(this.db.assignments, c.id);
+      if (a.status === 'pending') Object.assign(a, { assignee_id: c.assignee_id, swapped_at: now });
+    }
+    absence.settled_at = now;
+    this.commit();
+  }
+
+  /** The demo has no push: the reminder is recorded (one per turn and day) but nothing is sent. */
+  async nudgeAssignment(assignmentId: UUID) {
+    const a = this.find(this.db.assignments, assignmentId);
+    this.requireMember(a.apartment_id);
+    const me = this.uid();
+    if (a.status !== 'pending') throw new AppError('not_pending');
+    if (a.assignee_id === me) throw new AppError('own_turn');
+    const today = todayISO();
+    const nudges = (this.db.nudges ??= []);
+    if (nudges.some((n) => n.assignment_id === a.id && n.sent_on === today)) return 'already' as const;
+    nudges.push({ id: newId(), apartment_id: a.apartment_id, assignment_id: a.id, sent_by: me, sent_to: a.assignee_id, sent_on: today, created_at: nowIso() });
+    this.commit();
+    return 'sent' as const;
+  }
+
+  async notifyCover(): Promise<void> {}
+
+  // ---------------------------------------------------------------- house board
+  private requireNoteAuthor(note: HouseNote) {
+    this.requireMember(note.apartment_id);
+    const me = this.uid();
+    const owner = this.db.members.some((m) => m.apartment_id === note.apartment_id && m.user_id === me && m.role === 'owner' && m.left_at === null);
+    if (note.created_by !== me && !owner) throw new AppError('forbidden');
+  }
+
+  async createNote(apartmentId: UUID, input: Parameters<Repository['createNote']>[1]) {
+    this.requireMember(apartmentId);
+    const ts = nowIso();
+    const note: HouseNote = { id: newId(), apartment_id: apartmentId, ...input, created_by: this.uid(), created_at: ts, updated_at: ts };
+    (this.db.notes ??= []).push(note);
+    this.commit();
+    return structuredClone(note);
+  }
+
+  async updateNote(id: UUID, input: Parameters<Repository['updateNote']>[1]) {
+    const note = this.find(this.db.notes ?? [], id);
+    this.requireNoteAuthor(note);
+    Object.assign(note, input, { updated_at: nowIso() });
+    this.commit();
+  }
+
+  async deleteNote(id: UUID) {
+    const note = this.find(this.db.notes ?? [], id);
+    this.requireNoteAuthor(note);
+    this.db.notes = (this.db.notes ?? []).filter((x) => x.id !== id);
     this.commit();
   }
 

@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Activity, CalendarDays, CalendarPlus, Check, ChevronRight, ListChecks, Plus, Receipt, ShoppingBasket, Sparkles, Wallet, Wrench } from 'lucide-react';
+import { Activity, CalendarDays, CalendarPlus, Check, ChevronRight, ListChecks, Megaphone, Pin, Plus, Receipt, ShoppingBasket, Sparkles, Wallet, Wrench } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Section } from '@/components/layout/navItems';
 import { ActivityFeed } from '@/components/shared/ActivityFeed';
@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { EmptyState, ProgressBar } from '@/components/ui/Feedback';
 import { ProgressRing } from '@/components/ui/ProgressRing';
+import { homeNotices } from '@/domain/board';
 import { occurrencesInRange } from '@/domain/calendar';
 import { addDays, formatDate, monthKey, startOfWeek, todayISO } from '@/domain/dates';
 import { computeBalances } from '@/domain/money';
@@ -22,7 +23,7 @@ import { cn } from '@/lib/cn';
 import { features } from '@/config/features';
 import { STATUS_TONE } from '@/features/maintenance/tones';
 import { AwayCard } from '@/features/chores/AwayCard';
-import { isLiveTurn, toggleAssignment } from '@/features/chores/choreActions';
+import { toggleAssignment, turnsForWeek } from '@/features/chores/choreActions';
 
 function QuickAction({ to, icon, label, section }: { to: string; icon: ReactNode; label: string; section: Section }) {
   return (
@@ -60,6 +61,45 @@ function ViewAll({ to }: { to: string }) {
   );
 }
 
+/** Current notices from the house board (pinned first); nothing when there are none. */
+function HouseNotices({ h }: { h: Household }) {
+  const { t } = useTranslation();
+  const notices = homeNotices(h.snap.notes, todayISO());
+  if (notices.length === 0) return null;
+  return (
+    <section data-section="house" className="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-4 dark:border-amber-500/25 dark:from-amber-500/10 dark:to-transparent">
+      <div className="flex items-center gap-3">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-(--accent) text-white shadow-[0_8px_20px_-8px_var(--accent-glow)]" aria-hidden>
+          <Megaphone className="h-5 w-5" />
+        </span>
+        <p className="min-w-0 flex-1 text-sm font-semibold text-amber-950 dark:text-amber-100">{t('house.homeTitle')}</p>
+        <Link to="/house" className="inline-flex items-center gap-0.5 text-xs font-semibold text-(--accent-ink) hover:underline">
+          {t('house.seeAll')}
+          <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+        </Link>
+      </div>
+      <ul className="stagger mt-3 space-y-2">
+        {notices.map((n) => (
+          <li key={n.id} className="rounded-xl bg-white/80 px-3 py-2.5 ring-1 ring-amber-100 dark:bg-white/5 dark:ring-amber-500/15">
+            <p className="flex items-center gap-1.5 text-sm font-medium">
+              {n.pinned && <Pin className="h-3.5 w-3.5 shrink-0 text-(--accent-ink)" aria-label={t('house.pinned')} />}
+              <span className="min-w-0 break-words">{n.title}</span>
+            </p>
+            {n.body && <p className="mt-0.5 line-clamp-2 text-xs text-muted">{n.body}</p>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Greeting for the time of day: morning until noon, afternoon until 7 pm, then evening. */
+function greetingKey(hour: number): 'morning' | 'afternoon' | 'evening' {
+  if (hour >= 5 && hour < 12) return 'morning';
+  if (hour >= 12 && hour < 19) return 'afternoon';
+  return 'evening';
+}
+
 /** Top of the home screen: your week at a glance and the one thing to do next. */
 function Hero({ h, mine, choreTitle, dayLabel }: { h: Household; mine: ChoreAssignment[]; choreTitle: (a: ChoreAssignment) => string; dayLabel: (d: string) => string }) {
   const { t } = useTranslation();
@@ -93,7 +133,7 @@ function Hero({ h, mine, choreTitle, dayLabel }: { h: Household; mine: ChoreAssi
       <div className="relative flex items-start gap-4">
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold uppercase tracking-wider text-white/70 first-letter:uppercase">{formatDate(today, h.intl, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-          <h1 className="mt-1 text-[26px] font-semibold leading-tight tracking-tight sm:text-3xl">{t('dashboard.greeting', { name })}</h1>
+          <h1 className="mt-1 text-[26px] font-semibold leading-tight tracking-tight sm:text-3xl">{t(`dashboard.greetings.${greetingKey(new Date().getHours())}`, { name })}</h1>
           <p className={cn('mt-2 text-sm leading-snug sm:text-[15px]', overdue.length > 0 ? 'font-semibold text-amber-200' : 'text-white/85')}>{message}</p>
           <div className="mt-3">
             <MemberStack members={h.orderedMembers} max={6} />
@@ -142,7 +182,8 @@ export default function DashboardPage() {
   const week = startOfWeek(today);
   const choreById = useMemo(() => new Map(h.snap.chores.map((c) => [c.id, c])), [h.snap.chores]);
 
-  const weekAssignments = h.snap.assignments.filter((a) => a.week_start === week && a.status !== 'skipped' && isLiveTurn(a, choreById));
+  // this week's turns plus one-off tasks still pending from earlier weeks
+  const weekAssignments = turnsForWeek(h.snap.assignments, week, choreById, today).filter((a) => a.status !== 'skipped');
   const mine = weekAssignments.filter((a) => a.assignee_id === h.userId).sort((a, b) => a.due_date.localeCompare(b.due_date));
   const myDone = mine.filter((a) => a.status === 'done').length;
   const houseDone = weekAssignments.filter((a) => a.status === 'done').length;
@@ -169,6 +210,7 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <Hero h={h} mine={mine} choreTitle={choreTitle} dayLabel={dayLabel} />
       <AwayCard h={h} compact />
+      <HouseNotices h={h} />
 
       {/* headline numbers, each in its section's colour */}
       <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">

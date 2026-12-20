@@ -5,7 +5,7 @@ async function enterDemo(page: Page) {
   await page.goto('/login');
   await page.getByRole('button', { name: 'Explorar la demo' }).click();
   await page.getByRole('dialog').getByRole('button', { name: /Valentina/ }).click();
-  await expect(page.getByRole('heading', { name: /Hola, Valentina/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /(Buenos días|Buenas tardes|Buenas noches), Valentina/ })).toBeVisible();
 }
 
 async function expectNoHorizontalOverflow(page: Page) {
@@ -31,7 +31,7 @@ test('demo walkthrough across every module without layout overflow', async ({ pa
   const nav = page.getByRole('navigation', { name: 'Navegación principal' }).filter({ visible: true });
   await expect(nav).toHaveCount(1);
 
-  const go = async (label: string, heading: string) => {
+  const go = async (label: string, heading: string | RegExp) => {
     const link = nav.getByRole('link', { name: label });
     if (await link.count()) {
       await link.click();
@@ -51,7 +51,7 @@ test('demo walkthrough across every module without layout overflow', async ({ pa
   await go('Daños', 'Reportes de daños');
   await go('Estadísticas', 'Estadísticas');
   await go('Ajustes', 'Ajustes');
-  await go('Inicio', `Hola, Valentina`);
+  await go('Inicio', /(Buenos días|Buenas tardes|Buenas noches), Valentina/);
 
   if (isMobile) await expect(page.locator('aside')).toBeHidden();
   else await expect(page.locator('aside')).toBeVisible();

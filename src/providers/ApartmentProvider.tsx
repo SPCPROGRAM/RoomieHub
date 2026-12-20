@@ -30,7 +30,8 @@ interface ApartmentState {
    * saved), reports errors as toasts, and reloads the snapshot after the server confirms.
    * Resolves to { ok: true, value } once the server confirmed, or { ok: false }.
    */
-  run: <T>(fn: (repo: Repository) => Promise<T>, opts?: { success?: string; silent?: boolean }) => Promise<RunResult<T>>;
+  /** `success`: toast after it worked (a function gets the result, e.g. to word it). */
+  run: <T>(fn: (repo: Repository) => Promise<T>, opts?: { success?: string | ((value: T) => string); silent?: boolean }) => Promise<RunResult<T>>;
 }
 
 const ApartmentContext = createContext<ApartmentState | null>(null);
@@ -130,7 +131,15 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
     setStatus((s) => (s === 'ready' ? s : 'loading'));
     try {
       let snap = await repo.loadSnapshot(apartmentId);
-      if (await ensureCurrentWeek(snap)) snap = await repo.loadSnapshot(apartmentId);
+      if (await ensureCurrentWeek(snap)) {
+        snap = await repo.loadSnapshot(apartmentId);
+        // the new week may start with someone away: tell whoever covers (sent once per turn)
+        const today = todayISO();
+        const covers = snap.assignments.filter(
+          (a) => a.week_start === startOfWeek(today) && a.status === 'pending' && a.swapped_at === null && a.assignee_id !== a.original_assignee_id && a.due_date >= today,
+        );
+        if (covers.length) void repo.notifyCover(covers.map((a) => a.id));
+      }
       if (seq !== loadSeq.current) return;
       setSnapshot(snap);
       setFromCache(false);
@@ -186,7 +195,7 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
       try {
         const result = await fn(repo);
         await refresh();
-        if (opts?.success) toast.success(opts.success);
+        if (opts?.success) toast.success(typeof opts.success === 'function' ? opts.success(result) : opts.success);
         return { ok: true, value: result };
       } catch (e) {
         if (!opts?.silent) toast.error(e);

@@ -20,6 +20,31 @@ export const CREDITS = {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.6.0',
+    date: '2026-12-25',
+    channel: 'beta',
+    changes: {
+      es: [
+        'Recordar a un roomie: en el menú ⋮ de un turno pendiente de otra persona, «Recordarle» le manda una notificación. Una vez por turno al día, para que no se vuelva cansón.',
+        'Si alguien está fuera de casa, a quien le toca cubrirlo le llega una notificación con los turnos que asume.',
+        'Tareas puntuales: encargos de una sola vez («comprar bombillo», «llamar al plomero») con responsable y fecha. Salen en la semana, en el inicio y en el calendario, y no se repiten.',
+        'Tablero del hogar: la clave del WiFi para copiar con un toque, las reglas de la casa, contactos útiles y avisos con fecha. Los avisos vigentes también salen en el inicio.',
+        'Compensar al volver (opcional): si el administrador lo activa en Rotación, quien estuvo fuera puede devolver los turnos que le cubrieron.',
+        'En el celular, desliza un turno a la derecha para marcarlo hecho o a la izquierda para ver sus opciones.',
+        'El inicio te saluda según la hora del día.',
+      ],
+      en: [
+        'Remind a roomie: in the ⋮ menu of someone else’s pending turn, “Remind” sends them a notification. Once per turn a day, so it never gets annoying.',
+        'When someone is away, whoever covers for them gets a notification with the turns they take over.',
+        'One-off tasks: errands that happen once (“buy a light bulb”, “call the plumber”) with a person and a date. They show up in the week, on the home screen and in the calendar, and don’t repeat.',
+        'House board: the WiFi password to copy with one tap, house rules, useful contacts and notices with an end date. Current notices also show on the home screen.',
+        'Make up for covered turns (optional): if the admin turns it on in Rotation, whoever was away can give back the turns others covered.',
+        'On phones, swipe a turn right to mark it done, or left to see its options.',
+        'The home screen greets you according to the time of day.',
+      ],
+    },
+  },
+  {
     version: '0.5.0',
     date: '2026-12-19',
     channel: 'beta',

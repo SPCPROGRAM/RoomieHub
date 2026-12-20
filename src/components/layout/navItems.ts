@@ -1,8 +1,8 @@
-import { BarChart3, CalendarDays, Home, Info, ListChecks, Settings, ShoppingBasket, Wallet, Wrench, type LucideIcon } from 'lucide-react';
+import { BarChart3, CalendarDays, Home, Info, ListChecks, Pin, Settings, ShoppingBasket, Wallet, Wrench, type LucideIcon } from 'lucide-react';
 import { features } from '@/config/features';
 
 /** Each section has its own accent colour (see index.css, [data-section]). */
-export type Section = 'home' | 'chores' | 'finances' | 'shopping' | 'calendar' | 'maintenance' | 'stats' | 'settings' | 'about';
+export type Section = 'home' | 'chores' | 'finances' | 'shopping' | 'calendar' | 'maintenance' | 'house' | 'stats' | 'settings' | 'about';
 
 export interface NavItem {
   to: string;
@@ -23,6 +23,7 @@ const ALL: (NavItem & { enabled: boolean })[] = [
   // with the money modules hidden, calendar and damage reports move into the bottom bar
   { to: '/calendar', labelKey: 'nav.calendar', icon: CalendarDays, section: 'calendar', primary: !moneyOn, enabled: true },
   { to: '/maintenance', labelKey: 'nav.maintenance', icon: Wrench, section: 'maintenance', primary: !moneyOn, enabled: true },
+  { to: '/house', labelKey: 'nav.house', icon: Pin, section: 'house', primary: false, enabled: true },
   { to: '/stats', labelKey: 'nav.stats', icon: BarChart3, section: 'stats', primary: false, enabled: true },
   { to: '/settings', labelKey: 'nav.settings', icon: Settings, section: 'settings', primary: false, enabled: true },
   { to: '/about', labelKey: 'nav.about', icon: Info, section: 'about', primary: false, enabled: true },
