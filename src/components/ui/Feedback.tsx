@@ -12,7 +12,7 @@ export function Spinner({ className, label }: { className?: string; label?: stri
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div aria-hidden className={cn('animate-pulse rounded-xl bg-sunken', className)} />;
+  return <div aria-hidden className={cn('shimmer rounded-xl bg-sunken', className)} />;
 }
 
 export function PageSkeleton() {
@@ -32,7 +32,7 @@ export function PageSkeleton() {
 export function EmptyState({ icon, title, hint, action, compact }: { icon: ReactNode; title: ReactNode; hint?: ReactNode; action?: ReactNode; compact?: boolean }) {
   return (
     <div className={cn('flex flex-col items-center text-center', compact ? 'px-4 py-6' : 'px-6 py-12')}>
-      <span className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-300">{icon}</span>
+      <span className="mb-3 grid h-14 w-14 animate-float place-items-center rounded-2xl bg-(--accent-soft) text-(--accent-ink) shadow-[0_8px_24px_-10px_var(--accent-glow)]">{icon}</span>
       <p className="text-[15px] font-semibold text-ink">{title}</p>
       {hint && <p className="mt-1 max-w-sm text-sm text-muted">{hint}</p>}
       {action && <div className="mt-4">{action}</div>}
@@ -40,11 +40,19 @@ export function EmptyState({ icon, title, hint, action, compact }: { icon: React
   );
 }
 
-export function ProgressBar({ value, className, tone = 'brand' }: { value: number; className?: string; tone?: 'brand' | 'warning' }) {
+/**
+ * Fills in when it appears. With `completion` (the bar means "how much is done") it turns green
+ * at 100 %, so "finished" reads at a glance; comparisons (e.g. workload) keep their colour.
+ */
+export function ProgressBar({ value, className, tone = 'brand', completion = false }: { value: number; className?: string; tone?: 'brand' | 'warning' | 'accent'; completion?: boolean }) {
   const pct = Math.max(0, Math.min(100, Math.round(value * 100)));
+  const fill = completion && pct === 100 ? 'bg-emerald-500' : tone === 'warning' ? 'bg-amber-500' : tone === 'accent' ? 'bg-(--accent)' : 'bg-brand-500';
   return (
     <div className={cn('h-2 overflow-hidden rounded-full bg-sunken', className)} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-      <div className={cn('h-full rounded-full transition-[width] duration-500', tone === 'brand' ? 'bg-brand-500' : 'bg-amber-500')} style={{ width: `${pct}%` }} />
+      <div
+        className={cn('h-full origin-left animate-[bar-grow_800ms_cubic-bezier(0.2,0.8,0.2,1)_backwards] rounded-full transition-[width,background-color] duration-700 ease-out', fill)}
+        style={{ width: `${pct}%` }}
+      />
     </div>
   );
 }

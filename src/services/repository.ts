@@ -10,6 +10,7 @@ import type {
   InvitationPreview,
   Locale,
   MaintenanceReport,
+  MemberAbsence,
   NewAssignment,
   PaletteColor,
   Profile,
@@ -146,6 +147,12 @@ export interface Repository {
   uncompleteAssignment(assignmentId: UUID): Promise<void>;
   setAssignmentSkipped(assignmentId: UUID, skipped: boolean): Promise<void>;
   swapAssignments(a: UUID, b: UUID): Promise<void>;
+  /** Give pending turns to someone else (covering for an absent roomie, or handing them back). */
+  reassignAssignments(changes: { id: UUID; assignee_id: UUID }[]): Promise<void>;
+
+  // away from home
+  addAbsence(apartmentId: UUID, input: { user_id: UUID; starts_on: ISODate; ends_on: ISODate; note: string | null }): Promise<MemberAbsence>;
+  deleteAbsence(id: UUID): Promise<void>;
 
   // finances
   createExpense(apartmentId: UUID, input: ExpenseInput): Promise<UUID>;

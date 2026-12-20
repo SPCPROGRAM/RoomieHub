@@ -1,29 +1,51 @@
 import { useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Activity, CalendarDays, CalendarPlus, Check, ListChecks, Plus, Receipt, ShoppingBasket, Wallet, Wrench } from 'lucide-react';
+import { Activity, CalendarDays, CalendarPlus, Check, ChevronRight, ListChecks, Plus, Receipt, ShoppingBasket, Sparkles, Wallet, Wrench } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import type { Section } from '@/components/layout/navItems';
 import { ActivityFeed } from '@/components/shared/ActivityFeed';
 import { MemberStack } from '@/components/shared/MemberChips';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { EmptyState, ProgressBar } from '@/components/ui/Feedback';
+import { ProgressRing } from '@/components/ui/ProgressRing';
 import { occurrencesInRange } from '@/domain/calendar';
 import { addDays, formatDate, monthKey, startOfWeek, todayISO } from '@/domain/dates';
 import { computeBalances } from '@/domain/money';
 import { displayStatus } from '@/domain/rotation';
 import { expensesInMonth } from '@/domain/stats';
-import { useHousehold } from '@/hooks/useHousehold';
+import type { ChoreAssignment } from '@/domain/types';
+import { useHousehold, type Household } from '@/hooks/useHousehold';
+import { CountUp } from '@/hooks/useCountUp';
 import { cn } from '@/lib/cn';
 import { features } from '@/config/features';
 import { STATUS_TONE } from '@/features/maintenance/tones';
-import { isLiveTurn } from '@/features/chores/choreActions';
+import { AwayCard } from '@/features/chores/AwayCard';
+import { isLiveTurn, toggleAssignment } from '@/features/chores/choreActions';
 
-function QuickAction({ to, icon, label }: { to: string; icon: ReactNode; label: string }) {
+function QuickAction({ to, icon, label, section }: { to: string; icon: ReactNode; label: string; section: Section }) {
   return (
-    <Link to={to} className="flex flex-col items-start gap-3 rounded-2xl border border-line bg-surface p-4 text-sm font-medium shadow-card transition-colors hover:border-brand-300 hover:bg-brand-50/40 dark:hover:bg-brand-500/5">
-      <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">{icon}</span>
+    <Link to={to} data-section={section} className="pressable lift flex flex-col items-start gap-3 rounded-2xl border border-line bg-surface p-4 text-sm font-medium shadow-card hover:border-(--accent)">
+      <span className="grid h-10 w-10 place-items-center rounded-xl bg-(--accent-soft) text-(--accent-ink)">{icon}</span>
       {label}
+    </Link>
+  );
+}
+
+/** A headline number in its section's colour; the whole tile is the link to that section. */
+function StatTile({ to, section, icon, label, value, children, className }: { to: string; section: Section; icon: ReactNode; label: string; value: ReactNode; children?: ReactNode; className?: string }) {
+  return (
+    <Link to={to} data-section={section} className={cn('pressable lift group block rounded-card', className)}>
+      <Card className="relative h-full overflow-hidden p-4 group-hover:border-(--accent)">
+        <span className="absolute inset-x-0 top-0 h-1 bg-(--accent) opacity-80" aria-hidden />
+        <div className="flex items-center gap-2 text-xs font-medium text-muted">
+          <span className="grid h-6 w-6 place-items-center rounded-lg bg-(--accent-soft) text-(--accent-ink)">{icon}</span>
+          <span className="min-w-0 leading-tight">{label}</span>
+        </div>
+        <p className="tabular mt-2.5 text-2xl font-semibold tracking-tight">{value}</p>
+        {children}
+      </Card>
     </Link>
   );
 }
@@ -31,9 +53,85 @@ function QuickAction({ to, icon, label }: { to: string; icon: ReactNode; label: 
 function ViewAll({ to }: { to: string }) {
   const { t } = useTranslation();
   return (
-    <Link to={to} className="text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300">
+    <Link to={to} className="pressable inline-flex items-center gap-0.5 rounded-lg px-2 py-1 text-xs font-semibold text-(--accent-ink) hover:bg-(--accent-soft)">
       {t('common.viewAll')}
+      <ChevronRight className="h-3.5 w-3.5" aria-hidden />
     </Link>
+  );
+}
+
+/** Top of the home screen: your week at a glance and the one thing to do next. */
+function Hero({ h, mine, choreTitle, dayLabel }: { h: Household; mine: ChoreAssignment[]; choreTitle: (a: ChoreAssignment) => string; dayLabel: (d: string) => string }) {
+  const { t } = useTranslation();
+  const today = todayISO();
+  const done = mine.filter((a) => a.status === 'done').length;
+  const pending = mine.filter((a) => a.status === 'pending');
+  const overdue = pending.filter((a) => displayStatus(a, today) === 'overdue');
+  const next = overdue[0] ?? pending[0];
+  const name = h.me?.profile.display_name.replace(/\s*\(.*\)$/, '') ?? '';
+
+  const message =
+    mine.length === 0
+      ? t('dashboard.heroNoChores')
+      : overdue.length > 0
+        ? t('dashboard.heroOverdue', { count: overdue.length })
+        : !next
+          ? t('dashboard.heroAllDone')
+          : next.due_date === today
+            ? t('dashboard.heroToday', { title: choreTitle(next) })
+            : t('dashboard.heroUpcoming', { title: choreTitle(next), day: dayLabel(next.due_date).toLowerCase() });
+
+  return (
+    <section
+      data-section="home"
+      className="relative overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-brand-600 via-brand-700 to-brand-900 p-5 text-white shadow-[0_18px_40px_-18px_rgb(15_98_91/0.7)] sm:p-7 dark:from-brand-800 dark:via-brand-900 dark:to-brand-950"
+    >
+      {/* soft light blobs, purely decorative */}
+      <span className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/10 blur-2xl" aria-hidden />
+      <span className="pointer-events-none absolute -bottom-24 left-10 h-48 w-48 rounded-full bg-teal-300/20 blur-3xl" aria-hidden />
+
+      <div className="relative flex items-start gap-4">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold uppercase tracking-wider text-white/70 first-letter:uppercase">{formatDate(today, h.intl, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+          <h1 className="mt-1 text-[26px] font-semibold leading-tight tracking-tight sm:text-3xl">{t('dashboard.greeting', { name })}</h1>
+          <p className={cn('mt-2 text-sm leading-snug sm:text-[15px]', overdue.length > 0 ? 'font-semibold text-amber-200' : 'text-white/85')}>{message}</p>
+          <div className="mt-3">
+            <MemberStack members={h.orderedMembers} max={6} />
+          </div>
+        </div>
+        {mine.length > 0 && (
+          <ProgressRing value={done / mine.length} label={t('dashboard.ringLabel', { done, total: mine.length })} barClassName={done === mine.length ? 'stroke-emerald-300' : 'stroke-white'}>
+            <span>
+              <span className="tabular block text-xl font-bold leading-none">
+                {done}/{mine.length}
+              </span>
+              <span className="text-[10px] font-medium uppercase tracking-wider text-white/70">{t('dashboard.ringMine')}</span>
+            </span>
+          </ProgressRing>
+        )}
+      </div>
+
+      {next && (
+        <div className="relative mt-5 flex items-center gap-3 rounded-2xl bg-white/12 p-3 ring-1 ring-white/15 backdrop-blur-sm">
+          <button
+            type="button"
+            onClick={() => void toggleAssignment(h, next, t)}
+            disabled={!h.canWrite}
+            aria-label={`${t('chores.complete')}: ${choreTitle(next)}`}
+            className="pressable grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white text-brand-700 shadow-lg shadow-black/10 hover:scale-105 disabled:opacity-50"
+          >
+            <Check className="h-5 w-5" strokeWidth={3} />
+          </button>
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-white/65">{t('dashboard.nextUp')}</p>
+            <p className="truncate font-semibold">{choreTitle(next)}</p>
+          </div>
+          <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold', displayStatus(next, today) === 'overdue' ? 'bg-rose-500 text-white' : next.due_date === today ? 'bg-amber-300 text-amber-950' : 'bg-white/15 text-white')}>
+            {displayStatus(next, today) === 'overdue' ? t('chores.status.overdue') : dayLabel(next.due_date)}
+          </span>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -65,130 +163,98 @@ export default function DashboardPage() {
   const openIssues = h.snap.reports.filter((r) => r.status === 'open' || r.status === 'in_progress');
 
   const dayLabel = (d: string) => (d === today ? t('common.today') : d === addDays(today, 1) ? t('common.tomorrow') : formatDate(d, h.intl, { weekday: 'short', day: 'numeric', month: 'short' }));
+  const choreTitle = (a: ChoreAssignment) => choreById.get(a.chore_id)?.title ?? '—';
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-sm font-medium text-muted first-letter:uppercase">{formatDate(today, h.intl, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-[28px]">{t('dashboard.greeting', { name: h.me?.profile.display_name.replace(/\s*\(.*\)$/, '') ?? '' })}</h1>
-          <p className="mt-1 text-sm text-muted">{t('dashboard.summary', { apartment: h.snap.apartment.name })}</p>
-        </div>
-        <MemberStack members={h.orderedMembers} />
-      </div>
+      <Hero h={h} mine={mine} choreTitle={choreTitle} dayLabel={dayLabel} />
+      <AwayCard h={h} compact />
 
-      {/* headline numbers */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Link to="/chores" className="col-span-2 lg:col-span-1">
-          <Card className="h-full p-4 transition-colors hover:border-brand-300">
-            <div className="flex items-center gap-2 text-xs font-medium text-muted">
-              <ListChecks className="h-4 w-4" aria-hidden />
-              {t('dashboard.householdChores')}
-            </div>
-            <p className="tabular mt-2 text-2xl font-semibold tracking-tight">
-              {houseDone}
-              <span className="text-base font-normal text-subtle">/{weekAssignments.length}</span>
-            </p>
-            <ProgressBar className="mt-3" value={weekAssignments.length ? houseDone / weekAssignments.length : 0} />
-          </Card>
-        </Link>
+      {/* headline numbers, each in its section's colour */}
+      <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile to="/chores" section="chores" className="col-span-2 lg:col-span-1" icon={<ListChecks className="h-3.5 w-3.5" />} label={t('dashboard.householdChores')} value={<><CountUp value={houseDone} /><span className="text-base font-normal text-subtle">/{weekAssignments.length}</span></>}>
+          <ProgressBar className="mt-3" tone="accent" completion value={weekAssignments.length ? houseDone / weekAssignments.length : 0} />
+        </StatTile>
         {!features.finances && (
           <>
-            <Link to="/chores">
-              <Card className="h-full p-4 transition-colors hover:border-brand-300">
-                <div className="flex items-center gap-2 text-xs font-medium text-muted">
-                  <ListChecks className="h-4 w-4" aria-hidden />
-                  {t('dashboard.myPending')}
-                </div>
-                <p className="tabular mt-2 text-2xl font-semibold tracking-tight">{mine.filter((a) => a.status === 'pending').length}</p>
-                <p className={cn('mt-1 text-xs', myOverdue > 0 ? 'font-medium text-rose-600 dark:text-rose-400' : 'text-subtle')}>{t('dashboard.overdueCount', { count: myOverdue })}</p>
-              </Card>
-            </Link>
-            <Link to="/calendar">
-              <Card className="h-full p-4 transition-colors hover:border-brand-300">
-                <div className="flex items-center gap-2 text-xs font-medium text-muted">
-                  <CalendarDays className="h-4 w-4" aria-hidden />
-                  {t('dashboard.upcoming')}
-                </div>
-                <p className="tabular mt-2 text-2xl font-semibold tracking-tight">{upcoming.length}</p>
-                <p className="mt-1 text-xs text-subtle">{t('dashboard.next14days')}</p>
-              </Card>
-            </Link>
+            <StatTile to="/chores" section="chores" icon={<ListChecks className="h-3.5 w-3.5" />} label={t('dashboard.myPending')} value={<CountUp value={mine.filter((a) => a.status === 'pending').length} />}>
+              <p className={cn('mt-1 text-xs', myOverdue > 0 ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-subtle')}>{t('dashboard.overdueCount', { count: myOverdue })}</p>
+            </StatTile>
+            <StatTile to="/calendar" section="calendar" icon={<CalendarDays className="h-3.5 w-3.5" />} label={t('dashboard.upcoming')} value={<CountUp value={upcoming.length} />}>
+              <p className="mt-1 text-xs text-subtle">{t('dashboard.next14days')}</p>
+            </StatTile>
           </>
         )}
         {features.finances && (
-        <Link to="/finances">
-          <Card className="h-full p-4 transition-colors hover:border-brand-300">
-            <div className="flex items-center gap-2 text-xs font-medium text-muted">
-              <Receipt className="h-4 w-4" aria-hidden />
-              {t('dashboard.monthSpending')}
-            </div>
-            <p className="tabular mt-2 truncate text-xl font-semibold tracking-tight sm:text-2xl">{h.money(monthTotal)}</p>
+          <StatTile to="/finances" section="finances" icon={<Receipt className="h-3.5 w-3.5" />} label={t('dashboard.monthSpending')} value={<span className="block truncate text-xl sm:text-2xl">{h.money(monthTotal)}</span>}>
             <p className="tabular mt-1 truncate text-xs text-subtle">{t('dashboard.myShare', { amount: h.money(myMonthShare) })}</p>
-          </Card>
-        </Link>
+          </StatTile>
         )}
         {features.finances && (
-        <Link to="/finances">
-          <Card className="h-full p-4 transition-colors hover:border-brand-300">
-            <div className="flex items-center gap-2 text-xs font-medium text-muted">
-              <Wallet className="h-4 w-4" aria-hidden />
-              {t('dashboard.myBalance')}
-            </div>
-            <p className={cn('tabular mt-2 truncate text-xl font-semibold tracking-tight sm:text-2xl', myBalance > 0 && 'text-emerald-600 dark:text-emerald-400', myBalance < 0 && 'text-rose-600 dark:text-rose-400')}>
-              {h.money(Math.abs(myBalance))}
-            </p>
+          <StatTile
+            to="/finances"
+            section="finances"
+            icon={<Wallet className="h-3.5 w-3.5" />}
+            label={t('dashboard.myBalance')}
+            value={<span className={cn('block truncate text-xl sm:text-2xl', myBalance > 0 && 'text-emerald-600 dark:text-emerald-400', myBalance < 0 && 'text-rose-600 dark:text-rose-400')}>{h.money(Math.abs(myBalance))}</span>}
+          >
             <p className="mt-1 text-xs text-subtle">{myBalance > 0 ? t('dashboard.owedToYou') : myBalance < 0 ? t('dashboard.youOwe') : t('dashboard.settled')}</p>
-          </Card>
-        </Link>        )}
-
-        <Link to="/maintenance" className="col-span-2 lg:col-span-1">
-          <Card className="h-full p-4 transition-colors hover:border-brand-300">
-            <div className="flex items-center gap-2 text-xs font-medium text-muted">
-              <Wrench className="h-4 w-4" aria-hidden />
-              {t('dashboard.openIssues')}
-            </div>
-            <p className="tabular mt-2 text-2xl font-semibold tracking-tight">{openIssues.length}</p>
-            {features.shopping ? (
-              <p className="mt-1 text-xs text-subtle">
-                <ShoppingBasket className="mr-1 inline h-3.5 w-3.5" aria-hidden />
-                {t('dashboard.pendingCount', { count: pendingShopping.length })} · {t('nav.shopping')}
-              </p>
-            ) : (
-              <p className="mt-1 text-xs text-subtle">
-                {openIssues.filter((r) => r.status === 'in_progress').length} {t('maintenance.statuses.in_progress').toLowerCase()}
-              </p>
-            )}
-          </Card>
-        </Link>
+          </StatTile>
+        )}
+        <StatTile to="/maintenance" section="maintenance" className="col-span-2 lg:col-span-1" icon={<Wrench className="h-3.5 w-3.5" />} label={t('dashboard.openIssues')} value={<CountUp value={openIssues.length} />}>
+          {features.shopping ? (
+            <p className="mt-1 text-xs text-subtle">
+              <ShoppingBasket className="mr-1 inline h-3.5 w-3.5" aria-hidden />
+              {t('dashboard.pendingCount', { count: pendingShopping.length })} · {t('nav.shopping')}
+            </p>
+          ) : (
+            <p className="mt-1 text-xs text-subtle">
+              {openIssues.filter((r) => r.status === 'in_progress').length} {t('maintenance.statuses.in_progress').toLowerCase()}
+            </p>
+          )}
+        </StatTile>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
+        <Card className="lg:col-span-2" data-section="chores">
           <CardHeader title={t('dashboard.myChores')} subtitle={t('dashboard.choresProgress', { done: myDone, total: mine.length })} icon={<ListChecks className="h-4.5 w-4.5" />} action={<ViewAll to="/chores" />} />
           <CardBody>
             {mine.length === 0 || myDone === mine.length ? (
-              <EmptyState compact icon={<Check className="h-5 w-5" />} title={t('dashboard.allChoresDone')} />
+              <EmptyState compact icon={<Sparkles className="h-6 w-6" />} title={t('dashboard.allChoresDone')} />
             ) : (
-              <ul className="space-y-2">
+              <ul className="stagger space-y-2">
                 {mine.map((a) => {
                   const status = displayStatus(a, today);
                   const done = a.status === 'done';
+                  const isToday = !done && a.due_date === today;
                   return (
-                    <li key={a.id} className="flex items-center gap-3 rounded-xl border border-line px-3 py-2.5">
+                    <li
+                      key={a.id}
+                      className={cn(
+                        'flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors duration-300',
+                        status === 'overdue' ? 'border-rose-200 bg-rose-50/60 dark:border-rose-500/30 dark:bg-rose-500/5' : isToday ? 'border-amber-200 bg-amber-50/60 dark:border-amber-500/30 dark:bg-amber-500/5' : 'border-line',
+                        done && 'bg-emerald-50/50 dark:bg-emerald-500/5',
+                      )}
+                    >
                       <button
                         type="button"
                         aria-label={done ? t('chores.undoComplete') : t('chores.complete')}
                         aria-pressed={done}
                         disabled={!h.canWrite}
-                        onClick={() => void h.run((repo) => (done ? repo.uncompleteAssignment(a.id) : repo.completeAssignment(h.snap.apartment.id, a.id, null)), { success: done ? undefined : t('chores.completed') })}
-                        className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 transition-all active:scale-90', done ? 'border-brand-500 bg-brand-500 text-white' : 'border-line text-transparent hover:border-brand-400 hover:text-brand-400')}
+                        onClick={() => void toggleAssignment(h, a, t)}
+                        className={cn(
+                          'grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 transition-all duration-200 active:scale-90',
+                          done ? 'animate-check border-emerald-500 bg-emerald-500 text-white' : 'border-line text-transparent hover:border-emerald-400 hover:text-emerald-400',
+                        )}
                       >
-                        <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                        <Check className="h-4 w-4" strokeWidth={3} />
                       </button>
-                      <span className={cn('min-w-0 flex-1 truncate text-sm font-medium', done && 'text-muted line-through')}>{choreById.get(a.chore_id)?.title}</span>
-                      <span className="text-xs text-muted">{dayLabel(a.due_date)}</span>
-                      {status === 'overdue' && <Badge tone="danger">{t('chores.status.overdue')}</Badge>}
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                        <span className={cn('strike', done && 'text-muted')} data-done={done}>
+                          {choreTitle(a)}
+                        </span>
+                      </span>
+                      {status === 'overdue' ? <Badge tone="danger">{t('chores.status.overdue')}</Badge> : isToday ? <Badge tone="warning">{t('common.today')}</Badge> : <span className="text-xs text-muted">{dayLabel(a.due_date)}</span>}
                     </li>
                   );
                 })}
@@ -201,31 +267,31 @@ export default function DashboardPage() {
           <CardHeader title={t('dashboard.quickActions')} />
           <CardBody className="grid grid-cols-2 gap-3">
             {features.finances ? (
-              <QuickAction to="/finances?new=1" icon={<Receipt className="h-4.5 w-4.5" />} label={t('dashboard.addExpense')} />
+              <QuickAction to="/finances?new=1" section="finances" icon={<Receipt className="h-5 w-5" />} label={t('dashboard.addExpense')} />
             ) : (
-              <QuickAction to="/chores?new=1" icon={<ListChecks className="h-4.5 w-4.5" />} label={t('chores.newChore')} />
+              <QuickAction to="/chores?new=1" section="chores" icon={<ListChecks className="h-5 w-5" />} label={t('chores.newChore')} />
             )}
             {features.shopping ? (
-              <QuickAction to="/shopping" icon={<Plus className="h-4.5 w-4.5" />} label={t('dashboard.addItem')} />
+              <QuickAction to="/shopping" section="shopping" icon={<Plus className="h-5 w-5" />} label={t('dashboard.addItem')} />
             ) : (
-              <QuickAction to="/stats" icon={<Activity className="h-4.5 w-4.5" />} label={t('nav.stats')} />
+              <QuickAction to="/stats" section="stats" icon={<Activity className="h-5 w-5" />} label={t('nav.stats')} />
             )}
-            <QuickAction to="/calendar" icon={<CalendarPlus className="h-4.5 w-4.5" />} label={t('dashboard.addEvent')} />
-            <QuickAction to="/maintenance" icon={<Wrench className="h-4.5 w-4.5" />} label={t('dashboard.reportIssue')} />
+            <QuickAction to="/calendar" section="calendar" icon={<CalendarPlus className="h-5 w-5" />} label={t('dashboard.addEvent')} />
+            <QuickAction to="/maintenance" section="maintenance" icon={<Wrench className="h-5 w-5" />} label={t('dashboard.reportIssue')} />
           </CardBody>
         </Card>
 
-        <Card>
+        <Card data-section="calendar">
           <CardHeader title={t('dashboard.upcoming')} icon={<CalendarDays className="h-4.5 w-4.5" />} action={<ViewAll to="/calendar" />} />
           <CardBody>
             {upcoming.length === 0 ? (
               <p className="text-sm text-muted">{t('dashboard.noUpcoming')}</p>
             ) : (
-              <ul className="space-y-3">
+              <ul className="stagger space-y-3">
                 {upcoming.map(({ e, date }) => (
                   <li key={`${e.id}@${date}`} className="flex items-center gap-3">
-                    <span className="grid w-11 shrink-0 place-items-center rounded-xl bg-sunken py-1">
-                      <span className="text-[10px] font-semibold uppercase text-subtle">{formatDate(date, h.intl, { month: 'short' })}</span>
+                    <span className={cn('grid w-11 shrink-0 place-items-center rounded-xl py-1', date === today ? 'bg-(--accent) text-white dark:text-canvas' : 'bg-(--accent-soft) text-(--accent-ink)')}>
+                      <span className="text-[10px] font-semibold uppercase opacity-80">{formatDate(date, h.intl, { month: 'short' })}</span>
                       <span className="tabular text-base font-semibold leading-none">{Number(date.slice(8))}</span>
                     </span>
                     <span className="min-w-0 flex-1">
@@ -243,31 +309,31 @@ export default function DashboardPage() {
         </Card>
 
         {features.shopping && (
-        <Card>
-          <CardHeader title={t('dashboard.shoppingPending')} icon={<ShoppingBasket className="h-4.5 w-4.5" />} action={<ViewAll to="/shopping" />} />
-          <CardBody>
-            {pendingShopping.length === 0 ? (
-              <p className="text-sm text-muted">{t('shopping.empty')}</p>
-            ) : (
-              <ul className="space-y-2">
-                {pendingShopping.slice(0, 6).map((i) => {
-                  const m = i.assigned_to ? h.memberById.get(i.assigned_to) : undefined;
-                  return (
-                    <li key={i.id} className="flex items-center gap-2 text-sm">
-                      <span className="h-1.5 w-1.5 rounded-full bg-brand-500" aria-hidden />
-                      <span className="min-w-0 flex-1 truncate">{i.name}</span>
-                      {m && <Avatar name={m.profile.display_name} color={m.profile.avatar_color} size="xs" />}
-                    </li>
-                  );
-                })}
-                {pendingShopping.length > 6 && <li className="text-xs text-subtle">+{pendingShopping.length - 6}</li>}
-              </ul>
-            )}
-          </CardBody>
-        </Card>
+          <Card data-section="shopping">
+            <CardHeader title={t('dashboard.shoppingPending')} icon={<ShoppingBasket className="h-4.5 w-4.5" />} action={<ViewAll to="/shopping" />} />
+            <CardBody>
+              {pendingShopping.length === 0 ? (
+                <p className="text-sm text-muted">{t('shopping.empty')}</p>
+              ) : (
+                <ul className="space-y-2">
+                  {pendingShopping.slice(0, 6).map((i) => {
+                    const m = i.assigned_to ? h.memberById.get(i.assigned_to) : undefined;
+                    return (
+                      <li key={i.id} className="flex items-center gap-2 text-sm">
+                        <span className="h-1.5 w-1.5 rounded-full bg-(--accent)" aria-hidden />
+                        <span className="min-w-0 flex-1 truncate">{i.name}</span>
+                        {m && <Avatar name={m.profile.display_name} color={m.profile.avatar_color} size="xs" />}
+                      </li>
+                    );
+                  })}
+                  {pendingShopping.length > 6 && <li className="text-xs text-subtle">+{pendingShopping.length - 6}</li>}
+                </ul>
+              )}
+            </CardBody>
+          </Card>
         )}
 
-        <Card>
+        <Card data-section="maintenance">
           <CardHeader title={t('dashboard.openIssues')} icon={<Wrench className="h-4.5 w-4.5" />} action={<ViewAll to="/maintenance" />} />
           <CardBody>
             {openIssues.length === 0 ? (
@@ -276,6 +342,7 @@ export default function DashboardPage() {
               <ul className="space-y-2.5">
                 {openIssues.slice(0, 4).map((r) => (
                   <li key={r.id} className="flex items-center gap-2 text-sm">
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-(--accent)" aria-hidden />
                     <span className="min-w-0 flex-1 truncate">{r.title}</span>
                     <Badge tone={STATUS_TONE[r.status]}>{t(`maintenance.statuses.${r.status}`)}</Badge>
                   </li>
@@ -285,10 +352,11 @@ export default function DashboardPage() {
           </CardBody>
         </Card>
 
-        <Card className="lg:col-span-3">
+        {/* a short feed keeps the home screen light; the full history lives in Statistics */}
+        <Card className="lg:col-span-3" data-section="stats">
           <CardHeader title={t('dashboard.recentActivity')} icon={<Activity className="h-4.5 w-4.5" />} action={<ViewAll to="/stats" />} />
           <CardBody>
-            <ActivityFeed h={h} items={h.snap.activity} limit={8} />
+            <ActivityFeed h={h} items={h.snap.activity} limit={5} />
           </CardBody>
         </Card>
       </div>

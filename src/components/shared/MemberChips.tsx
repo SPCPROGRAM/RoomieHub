@@ -36,12 +36,19 @@ export function MemberChips({ members, value, onChange, labelOf, invalid }: { me
   );
 }
 
+/** Overlapping avatars; with more people than `max`, the rest show as "+N". */
 export function MemberStack({ members, max = 3 }: { members: Member[]; max?: number }) {
+  const extra = members.length - max;
   return (
     <span className="flex -space-x-2">
       {members.slice(0, max).map((m) => (
         <Avatar key={m.user_id} name={m.profile.display_name} color={m.profile.avatar_color} size="sm" ring />
       ))}
+      {extra > 0 && (
+        <span className="inline-grid h-7 min-w-7 place-items-center rounded-full bg-sunken px-1.5 text-[11px] font-semibold text-muted ring-2 ring-surface" title={members.slice(max).map((m) => m.profile.display_name).join(', ')}>
+          +{extra}
+        </span>
+      )}
     </span>
   );
 }

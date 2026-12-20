@@ -27,6 +27,14 @@
   --animate-fade-in: fade-in 180ms ease-out;
   --animate-slide-up: slide-up 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-pop: pop 160ms ease-out;
+  /* v0.6 motion: springy but short, so nothing makes you wait */
+  --animate-page: page-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  --animate-sheet: sheet-in 420ms cubic-bezier(0.32, 1.12, 0.5, 1) backwards;
+  --animate-dialog: dialog-in 260ms cubic-bezier(0.32, 1.28, 0.5, 1) backwards;
+  --animate-check: check-pop 420ms cubic-bezier(0.32, 1.6, 0.5, 1);
+  --animate-row-done: row-done 900ms ease-out;
+  --animate-float: float 4s ease-in-out infinite;
+  --animate-nudge: nudge 420ms cubic-bezier(0.32, 1.6, 0.5, 1);
 }
 
 @theme inline {
@@ -62,6 +70,156 @@
   --rh-muted: #a3b0ad;
   --rh-subtle: #75827f;
   color-scheme: dark;
+}
+
+/* ---------------------------------------------------------------------------
+   Wayfinding colours: every section has its own accent so you always know where
+   you are (nav, page header, card icons, home tiles). Primary actions stay brand
+   teal everywhere, so "the button that does the thing" always looks the same.
+   Usage: bg-(--accent) · bg-(--accent-soft) · text-(--accent-ink).
+   --------------------------------------------------------------------------- */
+:root,
+[data-section='home'] {
+  --accent: #157a71;
+  --accent-soft: #e3f5f2;
+  --accent-ink: #0f625b;
+  --accent-glow: rgb(21 122 113 / 0.18);
+}
+[data-section='chores'] {
+  --accent: #4f46e5;
+  --accent-soft: #eceefe;
+  --accent-ink: #4338ca;
+  --accent-glow: rgb(79 70 229 / 0.18);
+}
+[data-section='calendar'] {
+  --accent: #0284c7;
+  --accent-soft: #e4f3fc;
+  --accent-ink: #0369a1;
+  --accent-glow: rgb(2 132 199 / 0.18);
+}
+[data-section='maintenance'] {
+  --accent: #ea580c;
+  --accent-soft: #fdeee4;
+  --accent-ink: #c2410c;
+  --accent-glow: rgb(234 88 12 / 0.18);
+}
+[data-section='stats'] {
+  --accent: #9333ea;
+  --accent-soft: #f4eafd;
+  --accent-ink: #7e22ce;
+  --accent-glow: rgb(147 51 234 / 0.18);
+}
+[data-section='finances'] {
+  --accent: #059669;
+  --accent-soft: #e3f6ee;
+  --accent-ink: #047857;
+  --accent-glow: rgb(5 150 105 / 0.18);
+}
+[data-section='shopping'] {
+  --accent: #db2777;
+  --accent-soft: #fce8f1;
+  --accent-ink: #be185d;
+  --accent-glow: rgb(219 39 119 / 0.18);
+}
+[data-section='settings'],
+[data-section='about'] {
+  --accent: #475569;
+  --accent-soft: #eef1f4;
+  --accent-ink: #334155;
+  --accent-glow: rgb(71 85 105 / 0.16);
+}
+
+.dark,
+.dark [data-section='home'] {
+  --accent: #46b3a6;
+  --accent-soft: rgb(70 179 166 / 0.14);
+  --accent-ink: #7bcfc3;
+}
+.dark [data-section='chores'] {
+  --accent: #818cf8;
+  --accent-soft: rgb(129 140 248 / 0.15);
+  --accent-ink: #a5b4fc;
+}
+.dark [data-section='calendar'] {
+  --accent: #38bdf8;
+  --accent-soft: rgb(56 189 248 / 0.14);
+  --accent-ink: #7dd3fc;
+}
+.dark [data-section='maintenance'] {
+  --accent: #fb923c;
+  --accent-soft: rgb(251 146 60 / 0.14);
+  --accent-ink: #fdba74;
+}
+.dark [data-section='stats'] {
+  --accent: #c084fc;
+  --accent-soft: rgb(192 132 252 / 0.14);
+  --accent-ink: #d8b4fe;
+}
+.dark [data-section='finances'] {
+  --accent: #34d399;
+  --accent-soft: rgb(52 211 153 / 0.14);
+  --accent-ink: #6ee7b7;
+}
+.dark [data-section='shopping'] {
+  --accent: #f472b6;
+  --accent-soft: rgb(244 114 182 / 0.14);
+  --accent-ink: #f9a8d4;
+}
+.dark [data-section='settings'],
+.dark [data-section='about'] {
+  --accent: #94a3b8;
+  --accent-soft: rgb(148 163 184 / 0.14);
+  --accent-ink: #cbd5e1;
+}
+
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes sheet-in {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes check-pop {
+  0% { transform: scale(0.6); }
+  60% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+@keyframes row-done {
+  0% { box-shadow: 0 0 0 0 rgb(16 185 129 / 0.45); background-color: rgb(16 185 129 / 0.14); }
+  100% { box-shadow: 0 0 0 10px rgb(16 185 129 / 0); }
+}
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes nudge {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.18) translateY(-2px); }
+  100% { transform: scale(1); }
+}
+@keyframes shimmer {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+@keyframes stagger-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes bar-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes ring-fill {
+  from { stroke-dashoffset: var(--ring-length); }
+}
+@keyframes confetti {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0deg); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)); }
 }
 
 @keyframes fade-in {
@@ -103,7 +261,69 @@
   }
 }
 
+@layer components {
+  /* children slide in one after another (first 12; the rest appear together) */
+  .stagger > * {
+    animation: stagger-in 360ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .stagger > :nth-child(2) { animation-delay: 40ms; }
+  .stagger > :nth-child(3) { animation-delay: 80ms; }
+  .stagger > :nth-child(4) { animation-delay: 120ms; }
+  .stagger > :nth-child(5) { animation-delay: 160ms; }
+  .stagger > :nth-child(6) { animation-delay: 200ms; }
+  .stagger > :nth-child(7) { animation-delay: 240ms; }
+  .stagger > :nth-child(8) { animation-delay: 280ms; }
+  .stagger > :nth-child(9) { animation-delay: 300ms; }
+  .stagger > :nth-child(10) { animation-delay: 320ms; }
+  .stagger > :nth-child(n + 11) { animation-delay: 340ms; }
+
+  /* a line that draws itself across the text when a chore is done */
+  .strike {
+    background-image: linear-gradient(currentColor, currentColor);
+    background-repeat: no-repeat;
+    background-position: 0 55%;
+    background-size: 0 1.5px;
+    transition: background-size 380ms cubic-bezier(0.2, 0.8, 0.2, 1), color 200ms;
+  }
+  .strike[data-done='true'] {
+    background-size: 100% 1.5px;
+  }
+
+  /* skeleton with a soft moving sheen instead of a blink */
+  .shimmer {
+    background-image: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.55) 50%, transparent 70%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s ease-in-out infinite;
+  }
+  .dark .shimmer {
+    background-image: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.06) 50%, transparent 70%);
+  }
+
+  /* everything you can tap gives a tiny press back */
+  .pressable {
+    transition: transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 150ms, border-color 150ms, box-shadow 150ms;
+  }
+  .pressable:active {
+    transform: scale(0.97);
+  }
+
+  /* lift for cards that are links */
+  .lift {
+    transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 200ms, border-color 200ms;
+  }
+  @media (hover: hover) {
+    .lift:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 30px -12px var(--accent-glow), var(--shadow-card);
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .stagger > *,
+  .animate-page {
+    animation: none !important;
+  }
   *, *::before, *::after {
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;

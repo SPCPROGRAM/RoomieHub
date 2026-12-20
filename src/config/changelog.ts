@@ -20,6 +20,29 @@ export const CREDITS = {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.5.0',
+    date: '2026-12-19',
+    channel: 'beta',
+    changes: {
+      es: [
+        'Fuera de casa: avisa cuándo no vas a estar y tus turnos pasan solos al siguiente roomie. Al volver recuperas los que sigan pendientes, y el turno muestra «Cubre a …».',
+        'Nuevo inicio: tu semana en un anillo de progreso, un mensaje que te dice qué te toca hoy y tu próxima tarea para marcarla con un toque.',
+        'Cada sección tiene su color (Tareas, Calendario, Daños, Estadísticas…) para que siempre sepas dónde estás.',
+        'Los turnos se ven por estado: vencidos en rojo, los de hoy en ámbar y los hechos en verde.',
+        'Animaciones: transiciones entre pantallas, check animado al completar, confeti y vibración cuando terminas todas tus tareas de la semana.',
+        'Los formularios suben con suavidad y en el celular se cierran deslizándolos hacia abajo.',
+      ],
+      en: [
+        'Away from home: say when you won’t be around and your turns go to the next roomie by themselves. When you’re back you get the ones still pending, and the turn shows “Covers for …”.',
+        'New home screen: your week in a progress ring, a message telling you what’s up today and your next chore, ready to tick off with one tap.',
+        'Each section has its own colour (Chores, Calendar, Repairs, Statistics…) so you always know where you are.',
+        'Turns show their state at a glance: overdue in red, today’s in amber and done in green.',
+        'Animations: screen transitions, an animated check when completing, confetti and a vibration when you finish all your chores for the week.',
+        'Forms slide up smoothly and, on phones, close by swiping them down.',
+      ],
+    },
+  },
+  {
     version: '0.4.0',
     date: '2026-12-12',
     channel: 'beta',

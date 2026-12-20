@@ -249,6 +249,18 @@ export interface ActivityLog {
   created_at: ISODateTime;
 }
 
+/** A roomie is away from home between two dates (both included). */
+export interface MemberAbsence {
+  id: UUID;
+  apartment_id: UUID;
+  user_id: UUID;
+  starts_on: ISODate;
+  ends_on: ISODate;
+  note: string | null;
+  created_by: UUID | null;
+  created_at: ISODateTime;
+}
+
 /** Everything the app needs for one apartment, loaded at once (households are small). */
 export interface Snapshot {
   apartment: Apartment;
@@ -265,6 +277,8 @@ export interface Snapshot {
   events: CalendarEvent[];
   shopping: ShoppingItem[];
   reports: MaintenanceReport[];
+  /** Optional: snapshots cached by older versions (or a database without the table) have none. */
+  absences?: MemberAbsence[];
   activity: ActivityLog[];
   fetchedAt: ISODateTime;
 }

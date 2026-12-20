@@ -29,6 +29,7 @@ export function RotationPanel({ h, viewedWeek }: { h: Household; viewedWeek: str
 
   const generate = async (week: string) => {
     const rows = generateWeekAssignments({
+      absences: h.snap.absences,
       apartmentId: h.snap.apartment.id,
       weekStart: week,
       chores: h.snap.chores,
@@ -49,6 +50,7 @@ export function RotationPanel({ h, viewedWeek }: { h: Household; viewedWeek: str
         // regenerate with the new anchor; done assignments of this week are kept and skipped
         const remaining = h.snap.assignments.filter((a) => !(a.week_start === currentWeek && a.status === 'pending'));
         const rows = generateWeekAssignments({
+          absences: h.snap.absences,
           apartmentId: h.snap.apartment.id,
           weekStart: currentWeek,
           chores: h.snap.chores,

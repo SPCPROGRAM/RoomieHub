@@ -5,7 +5,7 @@
  */
 import { startOfWeek, todayISO } from '@/domain/dates';
 import { splitEqually } from '@/domain/money';
-import type { ActivityLog, Apartment, Category, Invitation, Member, PaletteColor, Snapshot, UUID } from '@/domain/types';
+import type { ActivityLog, Apartment, Category, Invitation, Member, MemberAbsence, PaletteColor, Snapshot, UUID } from '@/domain/types';
 import { newId, newInviteCode } from '@/lib/id';
 import { createDemoDB, DEMO_USERS, type DemoDB } from './demoSeed';
 import { AppError } from './errors';
@@ -359,6 +359,7 @@ export class DemoRepository implements Repository {
       events: of(this.db.events).filter((e) => e.visibility === 'shared' || e.created_by === me).sort((a, b) => (a.starts_at < b.starts_at ? -1 : 1)),
       shopping: of(this.db.shopping).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
       reports: of(this.db.reports).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
+      absences: of(this.db.absences ?? []).sort((a, b) => a.starts_on.localeCompare(b.starts_on)),
       activity: of(this.db.activity).sort((a, b) => b.id - a.id).slice(0, 300),
       fetchedAt: now,
     };
@@ -675,6 +676,35 @@ export class DemoRepository implements Repository {
     if (changes) this.log(r.apartment_id, 'maintenance_report', id, changes.status ? 'status_changed' : 'updated', r.title, changes);
     this.commit();
   }
+  // ---------------------------------------------------------------- away from home
+  async addAbsence(apartmentId: UUID, input: Parameters<Repository['addAbsence']>[1]): Promise<MemberAbsence> {
+    this.requireMember(apartmentId);
+    const me = this.uid();
+    const owner = this.db.members.some((m) => m.apartment_id === apartmentId && m.user_id === me && m.role === 'owner' && m.left_at === null);
+    if (input.user_id !== me && !owner) throw new AppError('forbidden');
+    if (input.ends_on < input.starts_on) throw new AppError('invalid_range');
+    const absence: MemberAbsence = { id: newId(), apartment_id: apartmentId, ...input, created_by: me, created_at: nowIso() };
+    (this.db.absences ??= []).push(absence);
+    this.commit();
+    return structuredClone(absence);
+  }
+
+  async deleteAbsence(id: UUID) {
+    const a = this.find(this.db.absences ?? [], id);
+    this.requireMember(a.apartment_id);
+    this.db.absences = (this.db.absences ?? []).filter((x) => x.id !== id);
+    this.commit();
+  }
+
+  async reassignAssignments(changes: { id: UUID; assignee_id: UUID }[]) {
+    for (const c of changes) {
+      const a = this.find(this.db.assignments, c.id);
+      this.requireMember(a.apartment_id);
+      if (a.status === 'pending') a.assignee_id = c.assignee_id;
+    }
+    this.commit();
+  }
+
   async deleteReport(id: UUID) {
     const r = this.find(this.db.reports, id);
     this.requireMember(r.apartment_id);

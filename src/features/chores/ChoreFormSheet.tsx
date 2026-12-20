@@ -87,6 +87,7 @@ export function ChoreFormSheet({ h, open, onClose, chore }: { h: Household; open
       updated_at: new Date().toISOString(),
     };
     return generateWeekAssignments({
+      absences: h.snap.absences,
       apartmentId: h.snap.apartment.id,
       weekStart: startOfWeek(todayISO()),
       chores: [draft],

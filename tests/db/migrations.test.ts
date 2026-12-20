@@ -383,3 +383,35 @@ describe('more roomies (v0.4.0)', () => {
     expect(plain!.participant_ids).toEqual([]);
   });
 });
+
+// C left the apartment earlier in this file: A (admin) and B are the members here
+describe('away from home (v0.6)', () => {
+  it('lets a roomie mark their own absence and everyone in the household see it', async () => {
+    await t.as(B, `insert into member_absences (apartment_id, user_id, starts_on, ends_on, note) values ($1, $2, '2026-12-20', '2026-12-27', 'Viaje')`, [apt, B]);
+    const seen = await t.as<{ note: string }>(A, 'select note from member_absences where apartment_id = $1', [apt]);
+    expect(seen.map((r) => r.note)).toContain('Viaje');
+  });
+
+  it('only the admin may mark someone else as away', async () => {
+    await expectError(t.as(B, `insert into member_absences (apartment_id, user_id, starts_on, ends_on) values ($1, $2, '2026-12-20', '2026-12-21')`, [apt, A]), /row-level security/);
+    await t.as(A, `insert into member_absences (apartment_id, user_id, starts_on, ends_on) values ($1, $2, '2026-12-28', '2026-12-29')`, [apt, B]);
+  });
+
+  it('hides absences from outsiders and rejects backwards dates', async () => {
+    expect(await t.as(D, 'select * from member_absences where apartment_id = $1', [apt])).toEqual([]);
+    await expectError(t.as(B, `insert into member_absences (apartment_id, user_id, starts_on, ends_on) values ($1, $2, '2026-12-20', '2026-12-10')`, [apt, B]), /member_absences_range/);
+  });
+
+  it('lets roomies reassign pending turns to whoever covers', async () => {
+    const [chore] = await t.as<{ id: string }>(A, `insert into chores (apartment_id, title) values ($1, 'Cubrir turno') returning id`, [apt]);
+    const [turn] = await t.as<{ id: string }>(
+      A,
+      `insert into chore_assignments (apartment_id, chore_id, week_start, rotation_index, assignee_id, original_assignee_id, due_date)
+       values ($1, $2, '2026-12-21', 0, $3, $3, '2026-12-23') returning id`,
+      [apt, chore!.id, B],
+    );
+    await t.as(A, 'update chore_assignments set assignee_id = $2 where id = $1', [turn!.id, A]);
+    const [row] = await t.admin<{ assignee_id: string; original_assignee_id: string }>('select assignee_id, original_assignee_id from chore_assignments where id = $1', [turn!.id]);
+    expect(row).toEqual({ assignee_id: A, original_assignee_id: B });
+  });
+});

@@ -17,6 +17,7 @@ import { archiveChore, isLiveTurn } from './choreActions';
 import type { Chore, ChoreAssignment } from '@/domain/types';
 import { useHousehold } from '@/hooks/useHousehold';
 import { AssignmentRow } from './AssignmentRow';
+import { AwayCard } from './AwayCard';
 import { ChoreFormSheet } from './ChoreFormSheet';
 import { RotationPanel } from './RotationPanel';
 import { SwapSheet } from './SwapSheet';
@@ -131,6 +132,9 @@ export default function ChoresPage() {
       {tab === 'week' && (
         <div className="grid gap-5 lg:grid-cols-[1fr_300px]">
           <div>
+            <div className="mb-4">
+              <AwayCard h={h} />
+            </div>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-1">
                 <Button variant="ghost" size="icon" onClick={() => setWeek(addDays(week, -7))} aria-label={t('chores.previousWeek')}>
@@ -184,7 +188,7 @@ export default function ChoresPage() {
                 )}
               </Card>
             ) : (
-              <ul className="space-y-2">
+              <ul className="stagger space-y-2">
                 {weekRows.map((a) => (
                   <AssignmentRow key={a.id} h={h} assignment={a} chore={choreById.get(a.chore_id)} onSwap={setSwapSource} onEdit={(c) => openForm(c)} />
                 ))}
@@ -205,7 +209,7 @@ export default function ChoresPage() {
                         {w.done}/{w.assigned} · {t('chores.points', { count: w.effort })}
                       </span>
                     </div>
-                    <ProgressBar value={w.effort / maxEffort} />
+                    <ProgressBar tone="accent" value={w.effort / maxEffort} />
                   </div>
                 );
               })}
@@ -220,12 +224,12 @@ export default function ChoresPage() {
             <EmptyState icon={<ListChecks className="h-6 w-6" />} title={t('chores.empty')} hint={t('chores.emptyHint')} />
           </Card>
         ) : (
-          <ul className="grid gap-3 md:grid-cols-2">
+          <ul className="stagger grid gap-3 md:grid-cols-2">
             {liveChores.map((c) => {
               const next = nextAssignee(c);
               return (
                 <li key={c.id}>
-                  <Card className="flex h-full flex-col p-4">
+                  <Card className="lift flex h-full flex-col p-4">
                     <div className="flex items-start gap-3">
                       <div className="min-w-0 flex-1">
                         <p className="font-semibold">{c.title}</p>

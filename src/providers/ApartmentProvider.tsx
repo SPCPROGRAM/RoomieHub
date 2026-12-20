@@ -105,6 +105,7 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
       generatedFor.current.add(key);
       const activeIds = new Set(snap.members.filter((m) => m.left_at === null).map((m) => m.user_id));
       const rows = generateWeekAssignments({
+        absences: snap.absences,
         apartmentId: snap.apartment.id,
         weekStart: week,
         chores: snap.chores,

@@ -212,7 +212,7 @@ export default function CalendarPage() {
                   {items.length === 0 ? (
                     <p className="text-xs text-subtle">{t('calendar.noEvents')}</p>
                   ) : (
-                    <ul className="space-y-2">
+                    <ul className="stagger space-y-2">
                       {items.map((it) => (
                         <ItemRow key={it.key} item={it} />
                       ))}
@@ -241,7 +241,7 @@ export default function CalendarPage() {
                     }
                   />
                 ) : (
-                  <ul className="space-y-2">
+                  <ul className="stagger space-y-2">
                     {selectedItems.map((it) => (
                       <ItemRow key={it.key} item={it} />
                     ))}

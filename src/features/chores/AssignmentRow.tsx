@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Check, MoreVertical, Pencil, Undo2 } from 'lucide-react';
+import { ArrowLeftRight, Check, MoreVertical, Pencil, Plane, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CategoryTag } from '@/components/shared/CategoryTag';
@@ -9,24 +9,47 @@ import { displayStatus, type DisplayStatus } from '@/domain/rotation';
 import type { Chore, ChoreAssignment } from '@/domain/types';
 import type { Household } from '@/hooks/useHousehold';
 import { cn } from '@/lib/cn';
+import { toggleAssignment } from './choreActions';
 
 const STATUS_TONE: Record<DisplayStatus, Tone> = { pending: 'neutral', done: 'success', skipped: 'warning', overdue: 'danger' };
+
+/** Colour strip on the left of a turn: the state is readable before reading any text. */
+const STRIP: Record<DisplayStatus | 'today', string> = {
+  overdue: 'before:bg-rose-500',
+  today: 'before:bg-amber-400',
+  done: 'before:bg-emerald-500',
+  skipped: 'before:bg-slate-300 dark:before:bg-slate-600',
+  pending: 'before:bg-transparent',
+};
 
 export function AssignmentRow({ h, assignment, chore, onSwap, onEdit }: { h: Household; assignment: ChoreAssignment; chore: Chore | undefined; onSwap: (a: ChoreAssignment) => void; onEdit: (c: Chore) => void }) {
   const { t } = useTranslation();
   const [menu, setMenu] = useState(false);
-  const status = displayStatus(assignment, todayISO());
+  const [justDone, setJustDone] = useState(false);
+  const today = todayISO();
+  const status = displayStatus(assignment, today);
+  const dueToday = status === 'pending' && assignment.due_date === today;
   const member = h.memberById.get(assignment.assignee_id);
   const done = assignment.status === 'done';
   const swapped = assignment.assignee_id !== assignment.original_assignee_id;
 
-  const toggle = () =>
-    h.run((repo) => (done ? repo.uncompleteAssignment(assignment.id) : repo.completeAssignment(h.snap.apartment.id, assignment.id, null)), {
-      success: done ? undefined : t('chores.completed'),
-    });
+  const toggle = async () => {
+    const r = await toggleAssignment(h, assignment, t);
+    setJustDone(r.ok && !done);
+  };
 
   return (
-    <li className={cn('group flex items-center gap-3 rounded-2xl border border-line bg-surface px-3 py-3 transition-colors sm:px-4', (done || assignment.status === 'skipped') && 'bg-sunken/50', assignment.status === 'skipped' && 'opacity-70')}>
+    <li
+      className={cn(
+        'group relative flex items-center gap-3 overflow-hidden rounded-2xl border bg-surface py-3 pl-4 pr-3 transition-colors duration-300 sm:pl-5 sm:pr-4',
+        'before:absolute before:inset-y-0 before:left-0 before:w-1.5 before:transition-colors',
+        STRIP[dueToday ? 'today' : status],
+        status === 'overdue' ? 'border-rose-200 dark:border-rose-500/30' : dueToday ? 'border-amber-200 dark:border-amber-500/30' : 'border-line',
+        done && 'bg-emerald-50/50 dark:bg-emerald-500/5',
+        justDone && 'animate-row-done',
+        assignment.status === 'skipped' && 'bg-sunken/50 opacity-70',
+      )}
+    >
       <button
         type="button"
         onClick={() => void toggle()}
@@ -34,24 +57,42 @@ export function AssignmentRow({ h, assignment, chore, onSwap, onEdit }: { h: Hou
         aria-label={done ? t('chores.undoComplete') : t('chores.complete')}
         aria-pressed={done}
         className={cn(
-          'grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 transition-all active:scale-90 disabled:opacity-40',
-          done ? 'border-brand-500 bg-brand-500 text-white' : 'border-line text-transparent hover:border-brand-400 hover:text-brand-400',
+          'grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 transition-all duration-200 active:scale-90 disabled:opacity-40',
+          done ? 'animate-check border-emerald-500 bg-emerald-500 text-white shadow-[0_6px_16px_-6px_rgb(16_185_129/0.7)]' : 'border-line text-transparent hover:border-emerald-400 hover:text-emerald-400',
+          status === 'overdue' && 'border-rose-300 dark:border-rose-500/50',
+          dueToday && 'border-amber-300 dark:border-amber-500/50',
         )}
       >
         <Check className="h-4 w-4" strokeWidth={3} />
       </button>
       <div className="min-w-0 flex-1">
-        <p className={cn('truncate text-[15px] font-medium', done && 'text-muted line-through decoration-1')}>{chore?.title ?? '—'}</p>
+        <p className="truncate text-[15px] font-medium">
+          <span className={cn('strike', done && 'text-muted')} data-done={done}>
+            {chore?.title ?? '—'}
+          </span>
+        </p>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
           <CategoryTag category={chore?.category_id ? h.categoryById.get(chore.category_id) : null} />
           <span className="text-xs text-muted">{t('chores.due', { date: formatDate(assignment.due_date, h.intl, { weekday: 'short', day: 'numeric', month: 'short' }) })}</span>
-          {swapped && <span className="text-xs text-subtle">{t('chores.swappedFrom', { name: h.nameOf(assignment.original_assignee_id) })}</span>}
+          {swapped && (assignment.swapped_at ? (
+            <span className="text-xs text-subtle">{t('chores.swappedFrom', { name: h.nameOf(assignment.original_assignee_id) })}</span>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:bg-sky-500/10 dark:text-sky-300">
+              <Plane className="h-3 w-3" aria-hidden />
+              {t('away.covers', { name: h.nameOf(assignment.original_assignee_id) })}
+            </span>
+          ))}
         </div>
       </div>
       <span className="hidden sm:block">
-        <Badge tone={STATUS_TONE[status]}>{t(`chores.status.${status}`)}</Badge>
+        {dueToday ? <Badge tone="warning">{t('common.today')}</Badge> : <Badge tone={STATUS_TONE[status]}>{t(`chores.status.${status}`)}</Badge>}
       </span>
       {/* on phones only the states that need attention are labelled */}
+      {dueToday && (
+        <span className="sm:hidden">
+          <Badge tone="warning">{t('common.today')}</Badge>
+        </span>
+      )}
       {(status === 'overdue' || status === 'skipped') && (
         <span className="sm:hidden">
           <Badge tone={STATUS_TONE[status]}>{t(`chores.status.${status}`)}</Badge>
