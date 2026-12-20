@@ -15,16 +15,20 @@ const STATUS_TONE: Record<DisplayStatus, Tone> = { pending: 'neutral', done: 'su
 
 /** Colour strip on the left of a turn: the state is readable before reading any text. */
 const STRIP: Record<DisplayStatus | 'today', string> = {
-  overdue: 'before:bg-rose-500',
-  today: 'before:bg-amber-400',
-  done: 'before:bg-emerald-500',
-  skipped: 'before:bg-slate-300 dark:before:bg-slate-600',
-  pending: 'before:bg-transparent',
+  overdue: 'bg-rose-500',
+  today: 'bg-amber-400',
+  done: 'bg-emerald-500',
+  skipped: 'bg-slate-300 dark:bg-slate-600',
+  pending: 'bg-transparent',
 };
+
+/** Room the actions menu needs below its button; with less it opens upwards, clear of the bottom bar. */
+const MENU_ROOM = 260;
 
 export function AssignmentRow({ h, assignment, chore, onSwap, onEdit }: { h: Household; assignment: ChoreAssignment; chore: Chore | undefined; onSwap: (a: ChoreAssignment) => void; onEdit: (c: Chore) => void }) {
   const { t } = useTranslation();
   const [menu, setMenu] = useState(false);
+  const [menuUp, setMenuUp] = useState(false);
   const [justDone, setJustDone] = useState(false);
   const today = todayISO();
   const status = displayStatus(assignment, today);
@@ -41,15 +45,19 @@ export function AssignmentRow({ h, assignment, chore, onSwap, onEdit }: { h: Hou
   return (
     <li
       className={cn(
-        'group relative flex items-center gap-3 overflow-hidden rounded-2xl border bg-surface py-3 pl-4 pr-3 transition-colors duration-300 sm:pl-5 sm:pr-4',
-        'before:absolute before:inset-y-0 before:left-0 before:w-1.5 before:transition-colors',
-        STRIP[dueToday ? 'today' : status],
+        'group relative flex items-center gap-3 rounded-2xl border bg-surface py-3 pl-4 pr-3 transition-colors duration-300 sm:pl-5 sm:pr-4',
+        // an open menu must sit above the rows after this one
+        menu && 'z-30',
         status === 'overdue' ? 'border-rose-200 dark:border-rose-500/30' : dueToday ? 'border-amber-200 dark:border-amber-500/30' : 'border-line',
         done && 'bg-emerald-50/50 dark:bg-emerald-500/5',
         justDone && 'animate-row-done',
         assignment.status === 'skipped' && 'bg-sunken/50 opacity-70',
       )}
     >
+      {/* the strip is clipped in its own box: clipping the whole row would also hide the actions menu */}
+      <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
+        <span className={cn('absolute inset-y-0 left-0 w-1.5 transition-colors', STRIP[dueToday ? 'today' : status])} />
+      </span>
       <button
         type="button"
         onClick={() => void toggle()}
@@ -102,7 +110,10 @@ export function AssignmentRow({ h, assignment, chore, onSwap, onEdit }: { h: Hou
       <div className="relative">
         <button
           type="button"
-          onClick={() => setMenu((v) => !v)}
+          onClick={(e) => {
+            if (!menu) setMenuUp(window.innerHeight - e.currentTarget.getBoundingClientRect().bottom < MENU_ROOM);
+            setMenu((v) => !v);
+          }}
           className="grid h-8 w-8 place-items-center rounded-lg text-subtle hover:bg-sunken hover:text-ink"
           aria-label={t('common.actions')}
           aria-expanded={menu}
@@ -113,7 +124,7 @@ export function AssignmentRow({ h, assignment, chore, onSwap, onEdit }: { h: Hou
         {menu && (
           <>
             <div className="fixed inset-0 z-10" onClick={() => setMenu(false)} aria-hidden />
-            <div className="absolute right-0 top-9 z-20 w-56 animate-pop rounded-xl border border-line bg-elevated p-1 shadow-float" role="menu">
+            <div className={cn('absolute right-0 z-20 w-56 animate-pop rounded-xl border border-line bg-elevated p-1 shadow-float', menuUp ? 'bottom-9' : 'top-9')} role="menu">
               {chore && chore.archived_at === null && (
                 <button
                   type="button"
