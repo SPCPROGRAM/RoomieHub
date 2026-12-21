@@ -15,7 +15,8 @@
     "test:db": "vitest run tests/db",
     "test:e2e": "playwright test",
     "icons": "pwa-assets-generator",
-    "db:bundle": "node scripts/build-setup-all.mjs"
+    "db:bundle": "node scripts/build-setup-all.mjs",
+    "size": "node scripts/check-bundle-size.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.9",
