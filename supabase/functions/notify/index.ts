@@ -5,6 +5,7 @@
 //   POST {"job":"nudge","nudge_id":…}   — a roomie reminds you of a turn, nudge_assignment() (x-cron-secret)
 //   POST {"job":"cover","assignment_ids":[…]} — you cover someone away, notify_cover() (x-cron-secret)
 //   POST {"job":"slot"}                  — every 5 min, tasks with an exact time (pg_cron, x-cron-secret)
+//   POST {"job":"weekly"}                — Sundays 18:00 Bogotá, "your week" summary (pg_cron, x-cron-secret)
 //   POST {"job":"test"}                  — from the app, signed-in user      (Authorization: Bearer <user JWT>)
 // Secrets (supabase secrets set): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT, CRON_SECRET.
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by the platform.
@@ -19,6 +20,8 @@ import {
   buildDamageNotice,
   buildDueReminder,
   buildNudgeNotice,
+  buildWeeklySummaries,
+  mondayOf,
   dedupeKey,
   localDate,
   planAdhocSlot,
@@ -47,7 +50,7 @@ const cors = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
-type Flag = 'notify_daily' | 'notify_due' | 'notify_damage' | 'notify_nudge' | 'notify_cover' | 'notify_adhoc';
+type Flag = 'notify_daily' | 'notify_due' | 'notify_damage' | 'notify_nudge' | 'notify_cover' | 'notify_adhoc' | 'notify_weekly';
 type ProfileRow = { id: string; locale: Locale; display_name: string } & Partial<Record<Flag, boolean>>;
 
 /** Send one message to every device of a user; drop subscriptions the push service says are gone. */
@@ -245,6 +248,41 @@ Deno.serve(async (req) => {
         }
       }
       return json({ job: 'slot', users });
+    }
+
+    if (body.job === 'weekly') {
+      const week = mondayOf(today);
+      const { data: rows, error } = await admin
+        .from('chore_assignments')
+        .select('id, apartment_id, assignee_id, status, chore:chores!inner(archived_at)')
+        .eq('week_start', week)
+        .in('status', ['pending', 'done'])
+        .limit(5000);
+      if (error) throw error;
+      type WeekRow = { id: string; apartment_id: string; assignee_id: string; status: string; chore: { archived_at: string | null } };
+      const list = ((rows ?? []) as unknown as WeekRow[]).filter((r) => r.chore.archived_at === null);
+      const ids = list.map((r) => r.id);
+      const { data: done, error: doneError } = ids.length
+        ? await admin.from('chore_completions').select('assignment_id, completed_by').in('assignment_id', ids)
+        : { data: [], error: null };
+      if (doneError) throw doneError;
+      const doneBy = new Map(((done ?? []) as { assignment_id: string; completed_by: string }[]).map((c) => [c.assignment_id, c.completed_by]));
+      const aptIds = [...new Set(list.map((r) => r.apartment_id))];
+      const { data: members, error: membersError } = aptIds.length
+        ? await admin.from('apartment_members').select('apartment_id, user_id').in('apartment_id', aptIds).is('left_at', null)
+        : { data: [], error: null };
+      if (membersError) throw membersError;
+      const memberRows = (members ?? []) as { apartment_id: string; user_id: string }[];
+      const people = [...new Set(memberRows.map((m) => m.user_id))];
+      const { data: profiles } = people.length ? await admin.from('profiles').select('id, display_name').in('id', people) : { data: [] };
+      const names = new Map(((profiles ?? []) as { id: string; display_name: string }[]).map((p) => [p.id, p.display_name]));
+      const messages = buildWeeklySummaries(
+        list.map((r) => ({ apartment_id: r.apartment_id, assignee_id: r.assignee_id, status: r.status, completed_by: doneBy.get(r.id) ?? null })),
+        memberRows,
+        await recipients(people, 'notify_weekly'),
+        names,
+      );
+      return json({ job: 'weekly', users: await deliver(messages, () => dedupeKey('weekly', week)) });
     }
 
     return json({ error: 'unknown_job' }, 400);
