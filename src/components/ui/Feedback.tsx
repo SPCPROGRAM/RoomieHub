@@ -44,11 +44,11 @@ export function EmptyState({ icon, title, hint, action, compact }: { icon: React
  * Fills in when it appears. With `completion` (the bar means "how much is done") it turns green
  * at 100 %, so "finished" reads at a glance; comparisons (e.g. workload) keep their colour.
  */
-export function ProgressBar({ value, className, tone = 'brand', completion = false }: { value: number; className?: string; tone?: 'brand' | 'warning' | 'accent'; completion?: boolean }) {
+export function ProgressBar({ value, label, className, tone = 'brand', completion = false }: { value: number; /** What it measures, for screen readers. */ label: string; className?: string; tone?: 'brand' | 'warning' | 'accent'; completion?: boolean }) {
   const pct = Math.max(0, Math.min(100, Math.round(value * 100)));
   const fill = completion && pct === 100 ? 'bg-emerald-500' : tone === 'warning' ? 'bg-amber-500' : tone === 'accent' ? 'bg-(--accent)' : 'bg-brand-500';
   return (
-    <div className={cn('h-2 overflow-hidden rounded-full bg-sunken', className)} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+    <div className={cn('h-2 overflow-hidden rounded-full bg-sunken', className)} role="progressbar" aria-label={label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
       <div
         className={cn('h-full origin-left animate-[bar-grow_800ms_cubic-bezier(0.2,0.8,0.2,1)_backwards] rounded-full transition-[width,background-color] duration-700 ease-out', fill)}
         style={{ width: `${pct}%` }}

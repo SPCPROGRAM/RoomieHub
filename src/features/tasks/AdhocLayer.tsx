@@ -78,7 +78,7 @@ function AdhocLayerInner() {
             })
           }
           disabled={!h.canWrite}
-          className="pressable animate-pop fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-30 inline-flex h-14 items-center gap-2 rounded-full bg-(--accent) px-5 font-semibold text-white shadow-lg shadow-black/15 hover:brightness-110 disabled:opacity-60 lg:bottom-8 lg:right-8"
+          className="pressable animate-pop fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-30 inline-flex h-14 items-center gap-2 rounded-full bg-(--accent) px-5 font-semibold text-white shadow-lg dark:text-canvas shadow-black/15 hover:brightness-110 disabled:opacity-60 lg:bottom-8 lg:right-8"
         >
           <AlarmClockPlus className="h-5 w-5" aria-hidden />
           {t('tasks.mark')}

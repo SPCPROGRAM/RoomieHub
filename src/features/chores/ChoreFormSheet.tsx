@@ -316,7 +316,7 @@ export function ChoreFormSheet({
                       onClick={() => toggleDay(d)}
                       className={cn(
                         'grid h-10 flex-1 place-items-center rounded-xl border text-sm font-semibold transition-colors',
-                        days.includes(d) ? 'border-brand-500 bg-brand-600 text-white dark:bg-brand-500 dark:text-brand-950' : 'border-line text-muted hover:bg-sunken',
+                        days.includes(d) ? 'border-brand-500 bg-brand-600 text-white dark:bg-brand-400 dark:text-brand-950' : 'border-line text-muted hover:bg-sunken',
                       )}
                     >
                       {t(`chores.weekdayShort.${d}`)}

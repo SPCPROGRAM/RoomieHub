@@ -17,7 +17,7 @@ describe('automatic week generation', () => {
         repo.insertAssignments = insert as unknown as typeof repo.insertAssignments;
       },
     });
-    await screen.findByText(/Valentina/);
+    await screen.findAllByText(/Valentina/);
     await waitFor(() => expect(insert).toHaveBeenCalledTimes(1));
     act(() => document.dispatchEvent(new Event('visibilitychange')));
     await waitFor(() => expect(insert).toHaveBeenCalledTimes(2));

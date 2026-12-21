@@ -29,7 +29,7 @@ function ApartmentSwitcher() {
         type="button"
         onClick={() => setOpen(true)}
         className="flex w-full items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2.5 text-left hover:bg-sunken"
-        aria-label={t('onboarding.switchApartment')}
+        aria-label={`${current?.name ?? ''} · ${t('onboarding.switchApartment')}`}
       >
         <Building2 className="h-4 w-4 shrink-0 text-brand-600 dark:text-brand-300" aria-hidden />
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{current?.name}</span>
@@ -136,8 +136,9 @@ function MobileTopBar() {
       <div className="flex h-14 items-center gap-3 px-4">
         <LogoMark className="h-8 w-8" />
         <span className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-tight">{snapshot?.apartment.name}</span>
-        <NavLink to="/settings" aria-label={profile?.display_name ?? 'profile'}>
+        <NavLink to="/settings">
           {profile && <Avatar name={profile.display_name} color={profile.avatar_color} size="sm" />}
+          <span className="sr-only">{profile?.display_name ?? 'profile'}</span>
         </NavLink>
       </div>
     </header>
