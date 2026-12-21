@@ -46,6 +46,9 @@ describe('admins (v0.7)', () => {
     expect(await t.as(B, `update house_notes set title = 'Silencio 10 p. m.' where id = $1 returning id`, [note!.id])).toHaveLength(1);
     const [task] = await t.as<{ id: string }>(C, `insert into adhoc_tasks (apartment_id, created_by, title, scheduled_at) values ($1, $2, 'x', now()) returning id`, [apt, C]);
     expect(await t.as(B, 'delete from adhoc_tasks where id = $1 returning id', [task!.id])).toHaveLength(1);
+    // an admin marks another roomie as away; a plain member cannot
+    expect(await t.as(B, `insert into member_absences (apartment_id, user_id, starts_on, ends_on) values ($1, $2, '2026-12-28', '2026-12-29') returning id`, [apt, C])).toHaveLength(1);
+    await expectError(t.as(C, `insert into member_absences (apartment_id, user_id, starts_on, ends_on) values ($1, $2, '2026-12-28', '2026-12-29')`, [apt, B]), /row-level security/);
   });
 
   it('a demoted admin loses moderation', async () => {
