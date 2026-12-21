@@ -1,7 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
-import { features } from '@/config/features';
+import { describe, expect, it, vi } from 'vitest';
+
+// Runs with both money modules OFF regardless of src/config/features.ts (see modules.test for ON).
+vi.mock('@/config/features', () => ({ features: { finances: false, shopping: false } }));
 import { renderApp } from '../helpers/renderApp';
 
 describe('routing and guards', () => {
@@ -22,9 +24,7 @@ describe('routing and guards', () => {
   it.each(
     [
       ['/chores', 'Tareas y obligaciones'],
-      ...(features.finances ? [['/finances', 'Finanzas']] : []),
       ['/calendar', 'Calendario'],
-      ...(features.shopping ? [['/shopping', 'Lista de mercado']] : []),
       ['/stats', 'Estadísticas'],
       ['/maintenance', 'Reportes de daños'],
       ['/settings', 'Ajustes'],
@@ -35,7 +35,7 @@ describe('routing and guards', () => {
     expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument();
   });
 
-  it.skipIf(features.finances && features.shopping)('hides the money modules: no menu entry and their URLs go home', async () => {
+  it('hides the money modules: no menu entry and their URLs go home', async () => {
     const { router } = await renderApp('/finances');
     expect(await screen.findByRole('heading', { name: /(Buenos días|Buenas tardes|Buenas noches), Valentina/ })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/');

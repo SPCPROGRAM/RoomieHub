@@ -1,10 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
-import { features } from '@/config/features';
+import { describe, expect, it, vi } from 'vitest';
+
+// Runs with both money modules ON regardless of src/config/features.ts (see navigation.test for OFF).
+vi.mock('@/config/features', () => ({ features: { finances: true, shopping: true } }));
 import { renderApp } from '../helpers/renderApp';
 
-describe.skipIf(!features.finances)('finances', () => {
+describe('finances', () => {
   it('validates and records an expense split between the three roomies', async () => {
     const user = userEvent.setup();
     const { repo } = await renderApp('/finances');
@@ -74,7 +76,7 @@ describe('chores', () => {
   });
 });
 
-describe.skipIf(!features.shopping)('shopping', () => {
+describe('shopping', () => {
   it('quick-adds an item and marks it as purchased', async () => {
     const user = userEvent.setup();
     await renderApp('/shopping');
