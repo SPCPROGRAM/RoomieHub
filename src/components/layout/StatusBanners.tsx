@@ -75,7 +75,8 @@ export function UpdatePrompt() {
 
   useEffect(() => {
     if (offlineReady) {
-      toast.info(t('pwa.offlineReady'));
+      // only inside the app: on the sign-in screens it means nothing yet (and it was the slowest thing to appear)
+      if (!/^\/(login|register|forgot-password|reset-password|join)\b/.test(window.location.pathname)) toast.info(t('pwa.offlineReady'));
       setOfflineReady(false);
     }
   }, [offlineReady, setOfflineReady, toast, t]);

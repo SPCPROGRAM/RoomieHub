@@ -18,13 +18,13 @@
   </head>
   <body>
     <!-- launch screen: shown until the app paints (React replaces it) -->
-    <div id="root"><div class="rh-boot" aria-hidden="true"><img src="/favicon.svg" alt="" width="72" height="72" /></div></div>
+    <div id="root"><div class="rh-boot" aria-hidden="true"><svg viewBox="0 0 48 48" width="72" height="72" role="presentation"><rect width="48" height="48" rx="14" fill="#0f625b"/><path d="M12 22.5 24 13l12 9.5V34a2 2 0 0 1-2 2H14a2 2 0 0 1-2-2V22.5Z" fill="none" stroke="#d5f2ed" stroke-width="3" stroke-linejoin="round"/><circle cx="18.5" cy="28.5" r="2.6" fill="#7bcfc3"/><circle cx="24" cy="28.5" r="2.6" fill="#fff"/><circle cx="29.5" cy="28.5" r="2.6" fill="#f59e0b"/></svg></div></div>
     <style>
       .rh-boot { position: fixed; inset: 0; display: grid; place-items: center; background: #f6f6f3; }
       .dark .rh-boot { background: #0d1312; }
-      .rh-boot img { border-radius: 20px; animation: rh-boot 1.2s ease-in-out infinite alternate; }
+      .rh-boot svg { animation: rh-boot 1.2s ease-in-out infinite alternate; }
       @keyframes rh-boot { from { opacity: 0.55; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
-      @media (prefers-reduced-motion: reduce) { .rh-boot img { animation: none; } }
+      @media (prefers-reduced-motion: reduce) { .rh-boot svg { animation: none; } }
     </style>
     <noscript>RoomieHub necesita JavaScript para funcionar.</noscript>
     <script type="module" src="/src/main.tsx"></script>

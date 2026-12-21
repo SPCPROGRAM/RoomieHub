@@ -791,7 +791,7 @@ const es = {
     estimatedTotal: 'Total estimado: {{amount}}',
     saved: 'Producto guardado',
     deleteConfirm: '¿Eliminar este producto de la lista?',
-    quickAdd: 'Agregar rápido: leche x2, arroz, pan…',
+    quickAdd: 'Agregar rápido: leche x2, pan…',
     buyAgain: 'Volver a comprar',
     registerExpense: 'Convertir compras en gasto',
     quickHint: 'Puedes agregar varios a la vez: «leche x2, arroz 2 kg, pan».',
