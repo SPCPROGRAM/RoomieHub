@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next';
 import { isFavor, snoozedTime, type AdhocDisplay } from '@/domain/adhoc';
 import type { AdhocTask } from '@/domain/types';
 import type { Household } from '@/hooks/useHousehold';
+import { haptic } from '@/lib/haptics';
 
 // What the task buttons do. Shared by the rows, the detail sheet and the push-notification
 // links (?task=<id>&action=done|snooze), so every entry point behaves the same.
@@ -10,6 +11,7 @@ export function completeTask(h: Household, task: AdhocTask, t: TFunction) {
   const preview = { ...task, status: 'done' as const, done_by: h.userId };
   const turn = h.snap.assignments.find((a) => a.id === task.linked_assignment_id);
   const success = isFavor(preview, h.snap.assignments) ? t('tasks.completedFavor', { name: h.fullNameOf(turn?.assignee_id).replace(/\s*\(.*\)$/, '') }) : t('tasks.completed');
+  haptic('success');
   return h.mark({ kind: 'completeAdhoc', taskId: task.id }, { success });
 }
 

@@ -937,6 +937,8 @@ const en: Shape<typeof es> = {
     avatarColor: 'Color',
     profileSaved: 'Profile updated',
     preferences: 'Preferences',
+    vibration: 'Vibration',
+    vibrationHint: 'A short vibration when you mark something done (on Android). Remembered on this phone.',
     apartment: 'Apartment',
     apartmentSaved: 'Apartment updated',
     maxMembers: 'Maximum members',
