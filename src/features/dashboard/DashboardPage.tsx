@@ -58,7 +58,7 @@ function StatTile({ to, section, icon, label, value, children, className }: { to
 function ViewAll({ to }: { to: string }) {
   const { t } = useTranslation();
   return (
-    <Link to={to} className="pressable inline-flex items-center gap-0.5 rounded-lg px-2 py-1 text-xs font-semibold text-(--accent-ink) hover:bg-(--accent-soft)">
+    <Link to={to} className="touch-target pressable inline-flex items-center gap-0.5 rounded-lg px-2 py-1 text-xs font-semibold text-(--accent-ink) hover:bg-(--accent-soft)">
       {t('common.viewAll')}
       <ChevronRight className="h-3.5 w-3.5" aria-hidden />
     </Link>
@@ -77,7 +77,7 @@ function HouseNotices({ h }: { h: Household }) {
           <Megaphone className="h-5 w-5" />
         </span>
         <p className="min-w-0 flex-1 text-sm font-semibold text-amber-950 dark:text-amber-100">{t('house.homeTitle')}</p>
-        <Link to="/house" className="inline-flex items-center gap-0.5 text-xs font-semibold text-(--accent-ink) hover:underline">
+        <Link to="/house" className="touch-target inline-flex items-center gap-0.5 text-xs font-semibold text-(--accent-ink) hover:underline">
           {t('house.seeAll')}
           <ChevronRight className="h-3.5 w-3.5" aria-hidden />
         </Link>
@@ -155,8 +155,8 @@ function Hero({
       <div className="relative flex items-start gap-4">
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold uppercase tracking-wider text-white/70 first-letter:uppercase">{formatDate(today, h.intl, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-          <h1 className="mt-1 text-[26px] font-semibold leading-tight tracking-tight sm:text-3xl">{t(`dashboard.greetings.${greetingKey(new Date().getHours())}`, { name })}</h1>
-          <p className={cn('mt-2 text-sm leading-snug sm:text-[15px]', overdue.length > 0 ? 'font-semibold text-amber-200' : 'text-white/85')}>{message}</p>
+          <h1 className="mt-1 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">{t(`dashboard.greetings.${greetingKey(new Date().getHours())}`, { name })}</h1>
+          <p className={cn('mt-2 text-sm leading-snug sm:text-md', overdue.length > 0 ? 'font-semibold text-amber-200' : 'text-white/85')}>{message}</p>
           <div className="mt-3">
             <MemberStack members={h.orderedMembers} max={6} />
           </div>
@@ -167,7 +167,7 @@ function Hero({
               <span className="tabular block text-xl font-bold leading-none">
                 {done}/{total}
               </span>
-              <span className="text-[10px] font-medium uppercase tracking-wider text-white/70">{t('dashboard.ringMine')}</span>
+              <span className="text-2xs font-medium uppercase tracking-wider text-white/70">{t('dashboard.ringMine')}</span>
             </span>
           </ProgressRing>
         )}
@@ -184,7 +184,7 @@ function Hero({
             <Check className="h-5 w-5" strokeWidth={3} />
           </button>
           <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-white/65">{t('dashboard.nextUp')}</p>
+            <p className="text-2xs font-semibold uppercase tracking-wider text-white/65">{t('dashboard.nextUp')}</p>
             <p className="truncate font-semibold">{choreTitle(next)}</p>
           </div>
           <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold', displayStatus(next, today) === 'overdue' ? 'bg-rose-500 text-white' : next.due_date === today ? 'bg-amber-300 text-amber-950' : 'bg-white/15 text-white')}>
@@ -204,7 +204,7 @@ function Hero({
             <AlarmClock className="h-5 w-5" strokeWidth={2.4} />
           </button>
           <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-white/65">{t('tasks.next')}</p>
+            <p className="text-2xs font-semibold uppercase tracking-wider text-white/65">{t('tasks.next')}</p>
             <p className="truncate font-semibold">{nextAdhoc.title}</p>
           </div>
           <span className="tabular shrink-0 rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold text-white">{formatTimeInZone(nextAdhoc.scheduled_at, h.intl, timezoneOf(h))}</span>
@@ -229,7 +229,7 @@ function MyTasksToday({ h, today, late }: { h: Household; today: AdhocTask[]; la
         title={t('tasks.myToday')}
         icon={<AlarmClock className="h-4.5 w-4.5" />}
         action={
-          <button type="button" onClick={mark} disabled={!h.canWrite} className="inline-flex items-center gap-1 text-sm font-medium text-(--accent-ink) hover:underline disabled:opacity-50">
+          <button type="button" onClick={mark} disabled={!h.canWrite} className="touch-target inline-flex items-center gap-1 text-sm font-medium text-(--accent-ink) hover:underline disabled:opacity-50">
             <AlarmClockPlus className="h-4 w-4" aria-hidden />
             {t('tasks.mark')}
           </button>
@@ -381,7 +381,7 @@ export default function DashboardPage() {
                         aria-pressed={done}
                         onClick={() => void toggleAssignment(h, a, t)}
                         className={cn(
-                          'grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 transition-all duration-200 active:scale-90',
+                          'touch-target grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 transition-all duration-200 active:scale-90',
                           done ? 'animate-check border-emerald-500 bg-emerald-500 text-white' : 'border-line text-transparent hover:border-emerald-400 hover:text-emerald-400',
                         )}
                       >
@@ -429,7 +429,7 @@ export default function DashboardPage() {
                 {upcoming.map(({ e, date }) => (
                   <li key={`${e.id}@${date}`} className="flex items-center gap-3">
                     <span className={cn('grid w-11 shrink-0 place-items-center rounded-xl py-1', date === today ? 'bg-(--accent) text-white dark:text-canvas' : 'bg-(--accent-soft) text-(--accent-ink)')}>
-                      <span className="text-[10px] font-semibold uppercase">{formatDate(date, h.intl, { month: 'short' })}</span>
+                      <span className="text-2xs font-semibold uppercase">{formatDate(date, h.intl, { month: 'short' })}</span>
                       <span className="tabular text-base font-semibold leading-none">{Number(date.slice(8))}</span>
                     </span>
                     <span className="min-w-0 flex-1">

@@ -36,7 +36,7 @@ export function WeekCard({ h }: { h: Household }) {
             </p>
             {summary.helpers[0] && <p className="mt-0.5 text-xs text-subtle">{t('weekly.topHelper', { name: first(summary.helpers[0].userId), count: summary.helpers[0].favors })}</p>}
           </div>
-          <Link to="/stats" className="shrink-0 text-sm font-medium text-(--accent-ink) hover:underline">
+          <Link to="/stats" className="touch-target shrink-0 text-sm font-medium text-(--accent-ink) hover:underline">
             {t('common.viewAll')}
           </Link>
         </div>

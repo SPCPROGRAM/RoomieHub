@@ -37,7 +37,7 @@ export default function AboutPage() {
                 </span>
                 <div>
                   <p className="text-xs text-muted">{t('about.madeBy')}</p>
-                  <p className="text-[15px] font-semibold">{CREDITS.realName}</p>
+                  <p className="text-md font-semibold">{CREDITS.realName}</p>
                   <p className="text-xs text-muted">@{CREDITS.author}</p>
                 </div>
               </div>
@@ -54,7 +54,7 @@ export default function AboutPage() {
                 </span>
                 <div>
                   <p className="text-xs text-muted">{t('about.coDeveloper')}</p>
-                  <p className="text-[15px] font-semibold">{CREDITS.coDeveloper}</p>
+                  <p className="text-md font-semibold">{CREDITS.coDeveloper}</p>
                 </div>
               </div>
               <p className="text-xs text-muted">{t('about.coDeveloperNote', { author: `${CREDITS.realName} (${CREDITS.author})` })}</p>
@@ -78,7 +78,7 @@ export default function AboutPage() {
                 <li key={release.version} className="relative border-l-2 border-line pl-5">
                   <span className={`absolute -left-[7px] top-1.5 h-3 w-3 rounded-full ${i === 0 ? 'bg-brand-500' : 'bg-line'}`} aria-hidden />
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="tabular text-[15px] font-semibold">v{release.version}</h2>
+                    <h2 className="tabular text-md font-semibold">v{release.version}</h2>
                     {release.channel === 'beta' && <Badge tone="warning">Beta</Badge>}
                     {i === 0 && <Badge tone="brand">{t('about.current')}</Badge>}
                     <span className="text-xs text-muted">{t('about.released', { date: formatDate(release.date, intl, { dateStyle: 'long' }) })}</span>

@@ -215,7 +215,7 @@ export default function ShoppingPage() {
             void h.mark({ kind: 'setPurchased', itemId: item.id, purchased: !done });
           }}
           className={cn(
-            'grid h-7 w-7 shrink-0 place-items-center rounded-lg border-2 transition-all active:scale-90 disabled:opacity-40',
+            'touch-target grid h-7 w-7 shrink-0 place-items-center rounded-lg border-2 transition-all active:scale-90 disabled:opacity-40',
             done ? 'border-brand-500 bg-brand-500 text-white' : 'border-line text-transparent hover:border-brand-400 hover:text-brand-400',
           )}
         >
@@ -279,19 +279,20 @@ export default function ShoppingPage() {
         title={t('shopping.title')}
         subtitle={t('shopping.subtitle')}
         actions={
-          <>
-            <Button variant="secondary" icon={<LayoutList className="h-4 w-4" />} onClick={() => setTemplatesOpen(true)}>
-              {t('shopping.templates.title')}
-            </Button>
-            <Button variant={store ? 'primary' : 'secondary'} icon={<ShoppingCart className="h-4 w-4" />} aria-pressed={store} onClick={() => setStore((v) => !v)}>
-              {t('shopping.store.enter')}
-            </Button>
-            <Button icon={<Plus className="h-4 w-4" />} disabled={!h.canWrite} onClick={() => { setEditing(null); setOpen(true); }}>
-              {t('shopping.newItem')}
-            </Button>
-          </>
+          <Button icon={<Plus className="h-4 w-4" />} disabled={!h.canWrite} onClick={() => { setEditing(null); setOpen(true); }}>
+            {t('shopping.newItem')}
+          </Button>
         }
       />
+      {/* secondary tools in one row under the title (they used to push the main action to a second line) */}
+      <div className="-mt-2 mb-5 flex flex-wrap gap-2">
+        <Button size="sm" variant={store ? 'primary' : 'secondary'} icon={<ShoppingCart className="h-4 w-4" />} aria-pressed={store} onClick={() => setStore((v) => !v)}>
+          {t('shopping.store.enter')}
+        </Button>
+        <Button size="sm" variant="secondary" icon={<LayoutList className="h-4 w-4" />} onClick={() => setTemplatesOpen(true)}>
+          {t('shopping.templates.title')}
+        </Button>
+      </div>
       {store ? (
         <StoreMode h={h} onExit={() => setStore(false)} />
       ) : (

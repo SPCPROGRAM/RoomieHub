@@ -123,7 +123,7 @@ function Sidebar() {
         <div className="flex items-center gap-3 rounded-xl px-2 py-1">
           {profile && <Avatar name={profile.display_name} color={profile.avatar_color} size="sm" />}
           <span className="min-w-0 flex-1 truncate text-sm font-medium">{profile?.display_name}</span>
-          <button type="button" onClick={() => void signOut()} className="grid h-8 w-8 place-items-center rounded-lg text-subtle hover:bg-sunken hover:text-ink" title={t('nav.signOut')} aria-label={t('nav.signOut')}>
+          <button type="button" onClick={() => void signOut()} className="touch-target grid h-8 w-8 place-items-center rounded-lg text-subtle hover:bg-sunken hover:text-ink" title={t('nav.signOut')} aria-label={t('nav.signOut')}>
             <LogOut className="h-4 w-4" />
           </button>
         </div>
@@ -139,8 +139,8 @@ function MobileTopBar() {
     <header className="safe-top sticky top-0 z-30 border-b border-line bg-canvas/85 backdrop-blur-md lg:hidden">
       <div className="flex h-14 items-center gap-3 px-4">
         <LogoMark className="h-8 w-8" />
-        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-tight">{snapshot?.apartment.name}</span>
-        <NavLink to="/settings">
+        <span className="min-w-0 flex-1 truncate text-md font-semibold tracking-tight">{snapshot?.apartment.name}</span>
+        <NavLink to="/settings" className="touch-target rounded-full">
           {profile && <Avatar name={profile.display_name} color={profile.avatar_color} size="sm" />}
           <span className="sr-only">{profile?.display_name ?? 'profile'}</span>
         </NavLink>
@@ -160,7 +160,7 @@ function BottomNav() {
   const moreActive = secondary.some((i) => location.pathname.startsWith(i.to));
 
   const itemClass = (active: boolean) =>
-    cn('flex flex-1 flex-col items-center gap-0.5 pb-1.5 pt-2 text-[11px] font-medium transition-colors', active ? 'font-semibold text-(--accent-ink)' : 'text-subtle');
+    cn('flex flex-1 flex-col items-center gap-0.5 pb-1.5 pt-2 text-2xs font-medium transition-colors', active ? 'font-semibold text-(--accent-ink)' : 'text-subtle');
   const pillClass = (active: boolean) =>
     cn('grid h-8 w-14 place-items-center rounded-full transition-all duration-300', active ? 'animate-nudge bg-(--accent-soft)' : 'scale-90');
 
@@ -235,7 +235,7 @@ export function AppShell() {
         <MobileTopBar />
         <DemoBanner />
         <OfflineBanner />
-        <main data-section={section} className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8">
+        <main data-section={section} className="mx-auto w-full max-w-6xl flex-1 px-4 pb-[calc(10rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8">
           {/* keyed by path: every screen change replays a short slide-in */}
           <div key={location.pathname} className="animate-page">
             <ErrorBoundary>

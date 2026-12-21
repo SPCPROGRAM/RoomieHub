@@ -110,7 +110,7 @@ function NoteRow({ h, note, onEdit }: { h: Household; note: HouseNote; onEdit: (
         </p>
       </div>
       {phone && (
-        <a href={`tel:${phone}`} className="pressable grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-300" aria-label={t('house.call', { name: note.title })}>
+        <a href={`tel:${phone}`} className="touch-target pressable grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-300" aria-label={t('house.call', { name: note.title })}>
           <Phone className="h-4 w-4" />
         </a>
       )}

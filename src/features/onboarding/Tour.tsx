@@ -180,7 +180,7 @@ export default function Tour({ onClose }: { onClose: () => void }) {
         <h2 ref={headingRef} id={titleId} tabIndex={-1} className="mt-4 text-lg font-semibold leading-snug outline-none">
           {t(`tour.steps.${step}.title`)}
         </h2>
-        <p id={bodyId} className="mt-1.5 text-[15px] leading-relaxed text-muted">
+        <p id={bodyId} className="mt-1.5 text-md leading-relaxed text-muted">
           {body}
         </p>
 

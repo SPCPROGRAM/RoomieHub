@@ -12,7 +12,6 @@ import { doneCountByMember } from '@/domain/adhoc';
 import { FairnessCard } from './FairnessCard';
 import { choreCompliance, participationByMember, spendingByCategory, spendingByMonth } from '@/domain/stats';
 import { useHousehold } from '@/hooks/useHousehold';
-import { paletteOf } from '@/lib/palette';
 import { cn } from '@/lib/cn';
 
 export default function StatsPage() {
@@ -78,7 +77,6 @@ export default function StatsPage() {
                     caption={t('stats.spendingByCategory')}
                     data={byCategory.map((c) => ({ key: c.categoryId ?? 'none', label: c.categoryId ? (h.categoryById.get(c.categoryId)?.name ?? '—') : t('common.noCategory'), value: c.total }))}
                     format={h.money}
-                    marker={(key) => <span className={cn('h-2 w-2 shrink-0 rounded-full', paletteOf(h.categoryById.get(key)?.color).dot)} aria-hidden />}
                   />
                 </CardBody>
               </Card>

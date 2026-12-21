@@ -142,7 +142,7 @@ export function ReportDetailSheet({ h, report, onClose, onEdit }: { h: Household
                   <span className="min-w-0 truncate">
                     {e.description}
                     <span className="ml-2 text-xs text-muted">
-                      {formatDate(e.spent_on, h.intl)} · {t('finances.paidByName', { name: h.nameOf(e.paid_by) })}
+                      {formatDate(e.spent_on, h.intl)} · {e.paid_by === h.userId ? t('finances.youPaid') : t('finances.paidByName', { name: h.nameOf(e.paid_by) })}
                     </span>
                   </span>
                   <span className="tabular font-medium">{h.money(e.amount)}</span>

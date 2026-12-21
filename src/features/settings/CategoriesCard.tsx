@@ -24,7 +24,7 @@ export function ColorPicker({ value, onChange, label }: { value: string; onChang
           aria-checked={value === c}
           aria-label={c}
           onClick={() => onChange(c)}
-          className={cn('h-7 w-7 rounded-full ring-offset-2 ring-offset-surface transition-shadow', paletteOf(c).dot, value === c && 'ring-2 ring-ink')}
+          className={cn('h-7 w-7 touch:h-11 touch:w-11 rounded-full ring-offset-2 ring-offset-surface transition-shadow', paletteOf(c).dot, value === c && 'ring-2 ring-ink')}
         />
       ))}
     </div>
@@ -92,7 +92,7 @@ export function CategoriesCard({ h }: { h: Household }) {
             <li key={c.id} className="flex items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-sunken/60">
               <button
                 type="button"
-                className={cn('h-4 w-4 shrink-0 rounded-full', paletteOf(c.color).dot)}
+                className={cn('touch-target h-4 w-4 shrink-0 rounded-full', paletteOf(c.color).dot)}
                 title={t('settings.color')}
                 aria-label={t('settings.color')}
                 disabled={!h.canWrite}

@@ -159,7 +159,7 @@ export function AssignmentRow({
         aria-label={done ? t('chores.undoComplete') : t('chores.complete')}
         aria-pressed={done}
         className={cn(
-          'grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 transition-all duration-200 active:scale-90 disabled:opacity-40',
+          'touch-target grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 transition-all duration-200 active:scale-90 disabled:opacity-40',
           done ? 'animate-check border-emerald-500 bg-emerald-500 text-white shadow-[0_6px_16px_-6px_rgb(16_185_129/0.7)]' : 'border-line text-transparent hover:border-emerald-400 hover:text-emerald-400',
           status === 'overdue' && 'border-rose-300 dark:border-rose-500/50',
           dueToday && 'border-amber-300 dark:border-amber-500/50',
@@ -168,7 +168,7 @@ export function AssignmentRow({
         <Check className="h-4 w-4" strokeWidth={3} />
       </button>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[15px] font-medium">
+        <p className="truncate text-md font-medium">
           <span className={cn('strike', done && 'text-muted')} data-done={done}>
             {chore?.title ?? '—'}
           </span>
@@ -179,7 +179,7 @@ export function AssignmentRow({
           {swapped && (assignment.swapped_at ? (
             <span className="text-xs text-subtle">{t('chores.swappedFrom', { name: h.nameOf(assignment.original_assignee_id) })}</span>
           ) : (
-            <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:bg-sky-500/10 dark:text-sky-300">
+            <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-2xs font-semibold text-sky-700 dark:bg-sky-500/10 dark:text-sky-300">
               <Plane className="h-3 w-3" aria-hidden />
               {t('away.covers', { name: h.nameOf(assignment.original_assignee_id) })}
             </span>
@@ -188,7 +188,7 @@ export function AssignmentRow({
             <button
               type="button"
               onClick={() => onDetails?.(assignment)}
-              className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700 dark:bg-violet-500/10 dark:text-violet-300"
+              className="touch-target inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-2xs font-semibold text-violet-700 dark:bg-violet-500/10 dark:text-violet-300"
             >
               <HandHelping className="h-3 w-3" aria-hidden />
               {assignment.assignee_id === h.userId ? t('turn.youOfferedShort') : t('turn.available')}
@@ -232,7 +232,7 @@ export function AssignmentRow({
             if (!menu) setMenuUp(window.innerHeight - e.currentTarget.getBoundingClientRect().bottom < MENU_ROOM);
             setMenu((v) => !v);
           }}
-          className="grid h-8 w-8 place-items-center rounded-lg text-subtle hover:bg-sunken hover:text-ink"
+          className="touch-target grid h-8 w-8 place-items-center rounded-lg text-subtle hover:bg-sunken hover:text-ink"
           aria-label={t('common.actions')}
           aria-expanded={menu}
           disabled={!h.canWrite}

@@ -14,10 +14,11 @@ const VARIANTS: Record<Variant, string> = {
 };
 
 const SIZES: Record<Size, string> = {
-  sm: 'h-8 px-3 text-sm gap-1.5 rounded-lg',
-  md: 'h-10 px-4 text-sm gap-2 rounded-xl',
+  // on touch screens every button is at least 44 px (WCAG target size); with a mouse they stay compact
+  sm: 'h-8 touch:h-11 px-3 text-sm gap-1.5 rounded-lg',
+  md: 'h-10 touch:h-11 px-4 text-sm gap-2 rounded-xl',
   lg: 'h-12 px-5 text-base gap-2 rounded-xl',
-  icon: 'h-10 w-10 rounded-xl',
+  icon: 'h-10 w-10 touch:h-11 touch:w-11 rounded-xl',
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
