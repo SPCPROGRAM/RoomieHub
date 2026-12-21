@@ -307,7 +307,7 @@ export default function DashboardPage() {
       {/* headline numbers, each in its section's colour */}
       <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile to="/chores" section="chores" className="col-span-2 lg:col-span-1" icon={<ListChecks className="h-3.5 w-3.5" />} label={t('dashboard.householdChores')} value={<><CountUp value={houseDone} /><span className="text-base font-normal text-subtle">/{weekAssignments.length}</span></>}>
-          <ProgressBar className="mt-3" tone="accent" completion value={weekAssignments.length ? houseDone / weekAssignments.length : 0} />
+          <ProgressBar className="mt-3" tone="accent" label={t('dashboard.householdChores')} completion value={weekAssignments.length ? houseDone / weekAssignments.length : 0} />
         </StatTile>
         {!features.finances && (
           <>
@@ -427,7 +427,7 @@ export default function DashboardPage() {
                 {upcoming.map(({ e, date }) => (
                   <li key={`${e.id}@${date}`} className="flex items-center gap-3">
                     <span className={cn('grid w-11 shrink-0 place-items-center rounded-xl py-1', date === today ? 'bg-(--accent) text-white dark:text-canvas' : 'bg-(--accent-soft) text-(--accent-ink)')}>
-                      <span className="text-[10px] font-semibold uppercase opacity-80">{formatDate(date, h.intl, { month: 'short' })}</span>
+                      <span className="text-[10px] font-semibold uppercase">{formatDate(date, h.intl, { month: 'short' })}</span>
                       <span className="tabular text-base font-semibold leading-none">{Number(date.slice(8))}</span>
                     </span>
                     <span className="min-w-0 flex-1">

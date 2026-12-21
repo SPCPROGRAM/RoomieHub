@@ -44,7 +44,7 @@ export function LanguageSwitch({ className }: { className?: string }) {
           role="radio"
           aria-checked={language === l}
           onClick={() => setLanguage(l)}
-          className={cn('h-8 rounded-lg px-2.5 text-xs font-semibold uppercase transition-colors', language === l ? 'bg-surface text-ink shadow-sm' : 'text-subtle hover:text-ink')}
+          className={cn('h-8 rounded-lg px-2.5 text-xs font-semibold uppercase transition-colors', language === l ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink')}
           title={t(`language.${l}`)}
         >
           {l}

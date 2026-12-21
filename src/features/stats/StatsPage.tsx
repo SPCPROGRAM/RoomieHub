@@ -116,7 +116,7 @@ export default function StatsPage() {
                           {adhocDone.get(member.user_id) ? ` · ${t('stats.adhocDone', { count: adhocDone.get(member.user_id) })}` : ''}
                         </span>
                       </div>
-                      <ProgressBar tone="accent" completion value={c.rate} />
+                      <ProgressBar tone="accent" label={h.fullNameOf(member.user_id)} completion value={c.rate} />
                     </li>
                   ))}
                 </ul>
@@ -126,7 +126,8 @@ export default function StatsPage() {
           {hasChores && <FairnessCard h={h} />}
           <Card className={cn(!hasChores && 'lg:col-span-2')}>
             <CardHeader title={t('stats.activity')} />
-            <CardBody className="max-h-[480px] overflow-y-auto">
+            {/* scrolls on its own: reachable with the keyboard too */}
+            <CardBody className="max-h-[480px] overflow-y-auto" tabIndex={0} role="region" aria-label={t('stats.activity')}>
               <ActivityFeed h={h} items={h.snap.activity} limit={60} />
             </CardBody>
           </Card>

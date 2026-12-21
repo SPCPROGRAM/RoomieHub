@@ -225,7 +225,7 @@ export default function ChoresPage() {
                         {w.done}/{w.assigned} · {t('chores.points', { count: w.effort })}
                       </span>
                     </div>
-                    <ProgressBar tone="accent" value={w.effort / maxEffort} />
+                    <ProgressBar tone="accent" label={h.fullNameOf(m.user_id)} value={w.effort / maxEffort} />
                   </div>
                 );
               })}

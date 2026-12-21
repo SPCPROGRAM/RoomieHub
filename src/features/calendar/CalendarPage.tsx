@@ -189,17 +189,18 @@ export default function CalendarPage() {
                     type="button"
                     onClick={() => setSelected(d)}
                     aria-pressed={d === selected}
-                    aria-label={`${formatDate(d, h.intl, { weekday: 'long', day: 'numeric', month: 'long' })}${items.length + nTasks ? ` · ${items.length + nTasks}` : ''}`}
                     className={cn(
                       'flex min-h-16 flex-col items-stretch gap-1 border-b border-r border-line p-1.5 text-left transition-colors sm:min-h-24 [&:nth-child(7n)]:border-r-0',
                       !inMonth && 'bg-sunken/40 text-subtle',
                       d === selected ? 'bg-brand-50/80 dark:bg-brand-500/10' : 'hover:bg-sunken/60',
                     )}
                   >
-                    <span className={cn('tabular grid h-6 w-6 place-items-center self-start rounded-full text-xs font-medium', d === today && 'bg-brand-600 text-white dark:bg-brand-500 dark:text-brand-950')}>
+                    {/* screen readers get the full day; the number and preview below are visual only */}
+                    <span className="sr-only">{`${formatDate(d, h.intl, { weekday: 'long', day: 'numeric', month: 'long' })}${items.length + nTasks ? ` · ${items.length + nTasks}` : ''}`}</span>
+                    <span aria-hidden className={cn('tabular grid h-6 w-6 place-items-center self-start rounded-full text-xs font-medium', d === today && 'bg-brand-600 text-white dark:bg-brand-400 dark:text-brand-950')}>
                       {Number(d.slice(8))}
                     </span>
-                    <span className="hidden flex-col gap-0.5 sm:flex">
+                    <span className="hidden flex-col gap-0.5 sm:flex" aria-hidden>
                       {items.slice(0, 2).map((it) => (
                         <span key={it.key} className="flex items-center gap-1 truncate text-[11px] text-muted">
                           <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', KIND_DOT[kindOf(it)])} />
