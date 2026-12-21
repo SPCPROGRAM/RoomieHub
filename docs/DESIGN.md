@@ -93,6 +93,17 @@ Every screen covers these four states:
 | Error | `ErrorBoundary`: "Algo falló aquí" + **Reintentar**; the rest of the app keeps working. Load errors: "Reintentar" in `guards.tsx`. |
 | Offline | top banner, changes waiting to be sent, and the cached copy (IndexedDB) |
 
+## Home notices
+
+- One pattern for the dismissible cards at the top of the home screen: `Card` with a 40 px tinted icon tile, a `text-md` semibold title, one or two lines of `text-sm text-muted`, a small primary button and an **X** button (`aria-label` says what it closes).
+- Used by `TourOfferCard` (quick guide for people who already used the app) and `WhatsNewCard` ("RoomieHub se actualizó", once per phone after an update; not in the demo).
+
+## Export and print
+
+- `ExportButtons` (`src/components/shared/`): two `ghost` `sm` buttons, **CSV** and **PDF**, disabled when there is nothing to export.
+- PDF is a print-only page (`#rh-print`, black on white, a plain table) that the phone saves with "Guardar como PDF". Everything else is hidden while printing (`@media print` in `index.css`).
+- Used by Finanzas (the month) and Tareas → Historial (a date range).
+
 ## Launch and theme
 
 - **Launch screen:**

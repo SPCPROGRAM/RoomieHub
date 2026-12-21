@@ -20,6 +20,41 @@ export const CREDITS = {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.7.0',
+    date: '2026-12-21',
+    channel: 'beta',
+    changes: {
+      es: [
+        'Ahora puedes marcar una tarea con hora exacta: con el botón «Marcar tarea» dices qué, cuándo y quién («Trapear hoy a las 6:00 p. m.»). Te llega un aviso a esa hora y, si cubre un turno de la semana, al marcarla hecha ese turno queda cerrado.',
+        'Guía rápida de bienvenida la primera vez que entras. La puedes repetir en Ajustes → Ayuda, donde también hay preguntas frecuentes.',
+        'Finanzas y Mercado ahora son opcionales: el propietario o un administrador los enciende o apaga en Ajustes → Módulos. Apagarlos no borra nada.',
+        'Finanzas: divide un gasto por montos, por porcentajes o por partes; gastos que se repiten solos (arriendo, internet); los pagos los confirma quien recibe; foto del recibo, presupuesto por categoría y exportar el mes a CSV o PDF.',
+        'Mercado: agrega varias cosas en una línea o dictándolas («leche x2, arroz»), sugerencias de lo que compras seguido, modo «estoy en la tienda», convertir la compra en un gasto dividido y plantillas de listas.',
+        'Turnos más justos: ves quién te debe un turno, un reparto que equilibra la carga y un resumen de tu semana el domingo.',
+        'Hogares grandes: varios administradores, ofrecer o tomar un turno, pasos por tarea, foto al completarla y comentarios con reacciones.',
+        'Funciona sin conexión: abre al instante con lo último que viste y puedes marcar turnos, tareas y la lista del mercado; se envía solo al volver la señal. Los cambios de los demás aparecen al momento.',
+        'Historial de tareas con buscador y rango de fechas, para exportarlo a CSV o PDF. El catálogo de tareas también tiene buscador.',
+        'En Android, mantén presionado el ícono para ir directo a «Marcar tarea», «Mis tareas de hoy» o «Reportar daño».',
+        'Al crear un apartamento puedes empezar con las tareas típicas: Cocina, Baños y Basura.',
+        'Más bonita y nítida: letra nueva, botones más fáciles de tocar en el celular, pantallas vacías ilustradas, gráficas con colores aptos para daltonismo y vista en tabla, barra del celular del color del tema e interruptor de vibración en Ajustes.',
+      ],
+      en: [
+        'You can now mark a task for an exact time: with the “Mark task” button you say what, when and who (“Mop today at 6:00 p.m.”). You get a notification at that time and, if it covers a turn of the week, marking it done closes that turn.',
+        'A quick welcome guide the first time you come in. You can replay it in Settings → Help, which also has short FAQs.',
+        'Finances and Groceries are now optional: the owner or an admin turns them on or off in Settings → Modules. Turning them off deletes nothing.',
+        'Finances: split an expense by amounts, percentages or shares; expenses that repeat on their own (rent, internet); payments are confirmed by whoever receives them; receipt photo, budget per category and export the month to CSV or PDF.',
+        'Groceries: add several things in one line or by voice (“milk x2, rice”), suggestions of what you buy often, “I’m at the store” mode, turn a purchase into a split expense, and list templates.',
+        'Fairer turns: see who owes you a turn, a split that balances the load, and a summary of your week on Sunday.',
+        'Big households: several admins, offer or take a turn, steps per chore, a photo when you complete it, and comments with reactions.',
+        'Works offline: it opens instantly with the last thing you saw, and you can mark turns, tasks and the grocery list; it is sent by itself when you are back online. Other people’s changes show up right away.',
+        'Chore history with search and a date range, to export to CSV or PDF. The chore catalog has a search box too.',
+        'On Android, long-press the icon to go straight to “Mark task”, “My tasks today” or “Report damage”.',
+        'When you create an apartment you can start with the typical chores: Kitchen, Bathrooms and Trash.',
+        'Nicer and sharper: a new font, buttons that are easier to tap on phones, illustrated empty screens, colour-blind friendly charts with a table view, the phone’s status bar in the theme colour, and a vibration switch in Settings.',
+      ],
+    },
+  },
+  {
     version: '0.6.0',
     date: '2026-12-25',
     channel: 'beta',

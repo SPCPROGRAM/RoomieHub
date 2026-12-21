@@ -23,6 +23,19 @@ Quedó para después: **listas que se reacomodan con animación** y **estados va
 
 Publicación programada: la base de datos y la función `notify` se actualizaron antes (no cambian nada para la v0.5). La app quedó construida en Vercel sin activar y la acción de GitHub `scheduled-release` la activa el 25 a las 11:00 UTC (6:00 a. m. en Bogotá), une la rama `feature/convivencia` a `main` y crea el release.
 
+## Hecho en v0.7.0 (lista el 2026-12-21, pendiente de publicar)
+
+- **Tareas con hora exacta** («Marcar tarea»), con aviso a la hora y cierre del turno vinculado.
+- **Equidad**: favores, reparto justo de la carga, rachas opcionales y resumen del domingo.
+- **Hogares grandes**: administradores, ofrecer/tomar turno, pasos, foto de evidencia, comentarios y reacciones.
+- **Rendimiento y sin conexión**: primera carga de 286 a ~166 KB, copia local, cola sin conexión, realtime incremental, accesibilidad AA.
+- **Guía rápida** de bienvenida y preguntas frecuentes.
+- **Finanzas y Mercado opcionales por apartamento** (los existentes encendidos, los nuevos apagados), con divisiones flexibles, recurrentes, pagos confirmados, presupuestos, exportar; y en Mercado alta por voz, modo tienda, compra → gasto y plantillas.
+- **Pulido visual**: letra Inter, toques de 44 px, estados vacíos ilustrados, gráficas aptas para daltonismo con tabla, sistema de diseño documentado.
+- **Calidad de vida**: historial con búsqueda y CSV/PDF, buscador del catálogo, atajos de Android, tareas típicas al crear apartamento, aviso de novedades.
+
+Quedó para después de la 0.7: **velocidad en el celular 82/100** (meta 90; opciones en [QUALITY.md](QUALITY.md), sin subir el límite de 175 KB).
+
 ## Próxima: v1.0 «Estable» — salir de beta (elegida el 2026-12-12, pendiente)
 
 Salir de beta depende de la confianza, no de agregar funciones.
@@ -50,7 +63,7 @@ Salir de beta depende de la confianza, no de agregar funciones.
 
 ### 4. Decisiones pendientes (a resolver antes de la v1.0)
 
-- [ ] **Finanzas y Mercado**: ¿salen en la 1.0 o siguen ocultos? Lo que salga debe estar pulido.
+- [x] **Finanzas y Mercado**: desde la 0.7 son opcionales por apartamento (Ajustes → Módulos).
 - [ ] **Dominio propio** (ej. `roomiehub.app`) en lugar de `roomiehub-drab.vercel.app`.
 - [ ] **Play Store**: opcional; hoy es instalable desde el navegador.
 
@@ -67,10 +80,8 @@ En el código: la entrada de la v1.0 en `src/config/changelog.ts` usa `channel: 
 
 ## Ideas para después
 
-- Co-administradores (rol `admin` además del dueño).
 - Zonas o grupos dentro del hogar, con tareas asignadas por zona.
 - Notificaciones solo a la zona o al responsable.
 - Filtros por persona y zona en Tareas y Calendario.
-- Foto como prueba de tarea hecha, reacciones y comentarios, rachas y puntos.
-- Tareas con peso en la rotación, resumen semanal por notificación.
-- Reactivar Finanzas por partes (servicios del mes) e inventario de cosas compartidas.
+- Puntos canjeables (las rachas ya existen desde la 0.7).
+- Inventario de cosas compartidas.
