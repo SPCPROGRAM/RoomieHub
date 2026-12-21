@@ -281,6 +281,21 @@ export interface ShoppingItem {
   purchased_by: UUID | null;
   purchased_at: ISODateTime | null;
   created_at: ISODateTime;
+  /** v0.7: whose item it is (null = the house). Optional: older snapshots/servers have none. */
+  owner_id?: UUID | null;
+  /** v0.7: the expense this purchase became (it is counted once). */
+  expense_id?: UUID | null;
+}
+
+/** v0.7: a saved shopping list ("Despensa mensual", "Aseo"…). */
+export interface ShoppingTemplate {
+  id: UUID;
+  apartment_id: UUID;
+  name: string;
+  items: { name: string; quantity: number; unit: string | null }[];
+  created_by: UUID;
+  created_at: ISODateTime;
+  updated_at: ISODateTime;
 }
 
 export type ReportStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
@@ -421,6 +436,7 @@ export interface Snapshot {
   settlements: Settlement[];
   /** Recurring expenses (v0.7; empty on an older server). */
   recurring?: RecurringExpense[];
+  shoppingTemplates?: ShoppingTemplate[];
   events: CalendarEvent[];
   shopping: ShoppingItem[];
   reports: MaintenanceReport[];
