@@ -2165,6 +2165,18 @@ drop policy if exists adhoc_tasks_delete on public.adhoc_tasks;
 create policy adhoc_tasks_delete on public.adhoc_tasks for delete to authenticated
   using (public.is_member(apartment_id) and (created_by = auth.uid() or public.is_admin(apartment_id)));
 
+-- admins can mark (or clear) any roomie as away, like the owner
+drop policy if exists member_absences_insert on public.member_absences;
+create policy member_absences_insert on public.member_absences for insert to authenticated
+  with check (public.is_member(apartment_id) and (user_id = (select auth.uid()) or public.is_admin(apartment_id)));
+drop policy if exists member_absences_update on public.member_absences;
+create policy member_absences_update on public.member_absences for update to authenticated
+  using (public.is_member(apartment_id) and (user_id = (select auth.uid()) or public.is_admin(apartment_id)))
+  with check (public.is_member(apartment_id) and (user_id = (select auth.uid()) or public.is_admin(apartment_id)));
+drop policy if exists member_absences_delete on public.member_absences;
+create policy member_absences_delete on public.member_absences for delete to authenticated
+  using (public.is_member(apartment_id) and (user_id = (select auth.uid()) or public.is_admin(apartment_id)));
+
 -- ---------------------------------------------------------------------------
 -- Offered turns: "¿alguien lo toma?" → "Tomar este turno"
 -- ---------------------------------------------------------------------------
