@@ -13,6 +13,7 @@ import { Sheet } from '../ui/Sheet';
 import { NAV_ITEMS, navItemFor } from './navItems';
 import { LanguageSwitch, ThemeSwitch } from './PreferenceControls';
 import { ReminderWatcher } from './ReminderWatcher';
+import { AdhocLayer } from '@/features/tasks/AdhocLayer';
 import { DemoBanner, InstallButton, OfflineBanner } from './StatusBanners';
 
 function ApartmentSwitcher() {
@@ -237,6 +238,7 @@ export function AppShell() {
       </div>
       <BottomNav />
       <ReminderWatcher />
+      <AdhocLayer />
       <Celebration />
     </div>
   );

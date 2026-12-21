@@ -8,6 +8,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { EmptyState, ProgressBar } from '@/components/ui/Feedback';
 import { addDays, addMonths, startOfMonth, startOfWeek, todayISO } from '@/domain/dates';
+import { doneCountByMember } from '@/domain/adhoc';
 import { choreCompliance, participationByMember, spendingByCategory, spendingByMonth } from '@/domain/stats';
 import { useHousehold } from '@/hooks/useHousehold';
 import { paletteOf } from '@/lib/palette';
@@ -34,6 +35,7 @@ export default function StatsPage() {
   const hasChores = recentAssignments.length > 0;
   const shortMonth = (m: string) => new Intl.DateTimeFormat(h.intl, { month: 'short', timeZone: 'UTC' }).format(new Date(`${m}-01T00:00:00Z`));
 
+  const adhocDone = doneCountByMember(h.snap.adhoc ?? [], eightWeeksAgo, today, h.snap.apartment.timezone || 'America/Bogota');
   const perMemberChores = h.snap.members
     .filter((m) => m.left_at === null || recentAssignments.some((a) => a.assignee_id === m.user_id))
     .map((m) => ({ member: m, c: choreCompliance(recentAssignments.filter((a) => a.assignee_id === m.user_id), today) }));
@@ -110,6 +112,7 @@ export default function StatsPage() {
                         <span className="min-w-0 flex-1 truncate font-medium">{h.fullNameOf(member.user_id)}</span>
                         <span className="tabular text-xs text-muted">
                           {c.done}/{c.due} · {Math.round(c.rate * 100)}%
+                          {adhocDone.get(member.user_id) ? ` · ${t('stats.adhocDone', { count: adhocDone.get(member.user_id) })}` : ''}
                         </span>
                       </div>
                       <ProgressBar tone="accent" completion value={c.rate} />

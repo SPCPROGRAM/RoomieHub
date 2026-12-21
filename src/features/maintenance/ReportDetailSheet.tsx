@@ -21,7 +21,8 @@ import { PRIORITY_TONE, STATUS_TONE } from './tones';
 import { STATUSES } from './ReportFormSheet';
 
 
-function Photo({ path, onRemove, canRemove }: { path: string; onRemove: () => void; canRemove: boolean }) {
+/** A stored photo (signed URL loaded on demand), optionally removable. */
+export function Photo({ path, onRemove, canRemove }: { path: string; onRemove: () => void; canRemove: boolean }) {
   const { t } = useTranslation();
   const { repo } = useAuth();
   const [url, setUrl] = useState<string | null>(null);
