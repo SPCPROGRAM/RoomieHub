@@ -205,6 +205,10 @@ export class SupabaseRepository implements Repository {
     check(await this.sb.rpc('transfer_ownership', { p_apartment: apartmentId, p_user: userId }));
   }
 
+  async setApartmentModules(apartmentId: UUID, patch: { finances?: boolean; shopping?: boolean }) {
+    check(await this.sb.rpc('set_apartment_modules', { p_apartment: apartmentId, p_finances: patch.finances ?? null, p_shopping: patch.shopping ?? null }));
+  }
+
   async setMemberRole(apartmentId: UUID, userId: UUID, role: 'admin' | 'member') {
     check(await this.sb.rpc('set_member_role', { p_apartment: apartmentId, p_user: userId, p_role: role }));
   }
@@ -291,6 +295,8 @@ export class SupabaseRepository implements Repository {
     for (const table of REALTIME_TABLES) {
       channel.on('postgres_changes', { event: '*', schema: 'public', table, filter: `apartment_id=eq.${apartmentId}` }, () => onChange(table));
     }
+    // modules switched on/off (v0.7): not a part, so everything reloads
+    channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'apartments', filter: `id=eq.${apartmentId}` }, () => onChange('apartments'));
     channel.subscribe();
     return () => {
       void this.sb.removeChannel(channel);

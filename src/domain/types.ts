@@ -38,6 +38,9 @@ export interface Apartment {
   currency: string;
   timezone: string;
   max_members: number;
+  /** Optional modules (v0.7): new apartments start with both off. Absent on an older server. */
+  finances_enabled?: boolean;
+  shopping_enabled?: boolean;
   created_by: UUID | null;
   created_at: ISODateTime;
   updated_at: ISODateTime;

@@ -78,6 +78,12 @@ export class DemoRepository implements Repository {
     }
   }
 
+  /** Like the server: money and shopping only accept changes while the module is on (v0.7). */
+  private requireModule(apartmentId: UUID, module: 'finances' | 'shopping') {
+    const apt = this.find(this.db.apartments, apartmentId);
+    if ((module === 'finances' ? apt.finances_enabled : apt.shopping_enabled) !== true) throw new AppError('module_off');
+  }
+
   /** Owner or admin (v0.7), like public.is_admin. */
   private isAdmin(apartmentId: UUID, userId: UUID = this.uid()) {
     return this.db.members.some((m) => m.apartment_id === apartmentId && m.user_id === userId && m.left_at === null && (m.role === 'owner' || m.role === 'admin'));
@@ -339,6 +345,16 @@ export class DemoRepository implements Repository {
     this.commit();
   }
 
+  async setApartmentModules(apartmentId: UUID, patch: { finances?: boolean; shopping?: boolean }) {
+    this.requireMember(apartmentId);
+    if (!this.isAdmin(apartmentId)) throw new AppError('forbidden');
+    const apt = this.find(this.db.apartments, apartmentId);
+    if (patch.finances !== undefined) apt.finances_enabled = patch.finances;
+    if (patch.shopping !== undefined) apt.shopping_enabled = patch.shopping;
+    apt.updated_at = nowIso();
+    this.commit();
+  }
+
   async setMemberRole(apartmentId: UUID, userId: UUID, role: 'admin' | 'member') {
     const me = this.uid();
     if (!this.db.members.some((m) => m.apartment_id === apartmentId && m.user_id === me && m.role === 'owner' && m.left_at === null)) throw new AppError('forbidden');
@@ -560,6 +576,7 @@ export class DemoRepository implements Repository {
 
   async createExpense(apartmentId: UUID, input: Parameters<Repository['createExpense']>[1]) {
     this.requireMember(apartmentId);
+    this.requireModule(apartmentId, 'finances');
     if (input.participants.length === 0) throw new AppError('participants_required');
     const ts = nowIso();
     const { participants, ...fields } = input;
@@ -574,6 +591,7 @@ export class DemoRepository implements Repository {
   async updateExpense(id: UUID, input: Parameters<Repository['updateExpense']>[1]) {
     const e = this.find(this.db.expenses, id);
     this.requireMember(e.apartment_id);
+    this.requireModule(e.apartment_id, 'finances');
     if (input.participants.length === 0) throw new AppError('participants_required');
     const { participants, ...fields } = input;
     const changes = this.diff(e, fields);
@@ -586,6 +604,7 @@ export class DemoRepository implements Repository {
   async deleteExpense(id: UUID) {
     const e = this.find(this.db.expenses, id);
     this.requireMember(e.apartment_id);
+    this.requireModule(e.apartment_id, 'finances');
     this.db.expenses = this.db.expenses.filter((x) => x.id !== id);
     this.db.shares = this.db.shares.filter((s) => s.expense_id !== id);
     this.log(e.apartment_id, 'expense', id, 'deleted', e.description);
@@ -594,6 +613,7 @@ export class DemoRepository implements Repository {
 
   async createSettlement(apartmentId: UUID, input: Parameters<Repository['createSettlement']>[1]) {
     this.requireMember(apartmentId);
+    this.requireModule(apartmentId, 'finances');
     if (input.from_user === input.to_user) throw new AppError('constraint');
     const s = { id: newId(), apartment_id: apartmentId, ...input, created_by: this.uid(), created_at: nowIso() };
     this.db.settlements.push(s);
@@ -604,6 +624,7 @@ export class DemoRepository implements Repository {
   async deleteSettlement(id: UUID) {
     const s = this.find(this.db.settlements, id);
     this.requireMember(s.apartment_id);
+    this.requireModule(s.apartment_id, 'finances');
     if (s.created_by !== this.uid()) throw new AppError('forbidden');
     this.db.settlements = this.db.settlements.filter((x) => x.id !== id);
     this.log(s.apartment_id, 'settlement', id, 'deleted', String(s.amount));
@@ -636,6 +657,7 @@ export class DemoRepository implements Repository {
   // ---------------------------------------------------------------- shopping
   async createShoppingItem(apartmentId: UUID, input: Parameters<Repository['createShoppingItem']>[1]) {
     this.requireMember(apartmentId);
+    this.requireModule(apartmentId, 'shopping');
     const it = {
       id: newId(),
       apartment_id: apartmentId,
@@ -653,6 +675,7 @@ export class DemoRepository implements Repository {
   async updateShoppingItem(id: UUID, input: Parameters<Repository['updateShoppingItem']>[1]) {
     const it = this.find(this.db.shopping, id);
     this.requireMember(it.apartment_id);
+    this.requireModule(it.apartment_id, 'shopping');
     const changes = this.diff(it, input);
     Object.assign(it, input);
     if (changes) this.log(it.apartment_id, 'shopping_item', id, 'updated', it.name, changes);
@@ -661,6 +684,7 @@ export class DemoRepository implements Repository {
   async setPurchased(item: { id: UUID }, purchased: boolean, userId: UUID) {
     const it = this.find(this.db.shopping, item.id);
     this.requireMember(it.apartment_id);
+    this.requireModule(it.apartment_id, 'shopping');
     const before = it.status;
     Object.assign(
       it,
@@ -674,6 +698,7 @@ export class DemoRepository implements Repository {
   async deleteShoppingItem(id: UUID) {
     const it = this.find(this.db.shopping, id);
     this.requireMember(it.apartment_id);
+    this.requireModule(it.apartment_id, 'shopping');
     this.db.shopping = this.db.shopping.filter((x) => x.id !== id);
     this.log(it.apartment_id, 'shopping_item', id, 'deleted', it.name);
     this.commit();

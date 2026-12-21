@@ -78,6 +78,8 @@ describe('DemoRepository', () => {
   });
 
   it('only lets the creator delete a settlement', async () => {
+    repo.signInAs(V);
+    await repo.setApartmentModules(DEMO_APARTMENT_ID, { finances: true });
     repo.signInAs(M);
     await repo.createSettlement(DEMO_APARTMENT_ID, { from_user: M, to_user: V, amount: 1000, settled_on: '2026-11-24', note: null });
     const snap = await repo.loadSnapshot(DEMO_APARTMENT_ID);

@@ -1,11 +1,19 @@
 import { expect, test, type Page } from '@playwright/test';
-import { features } from '../src/config/features';
 
 async function enterDemo(page: Page) {
   await page.goto('/login');
   await page.getByRole('button', { name: 'Explorar la demo' }).click();
   await page.getByRole('dialog').getByRole('button', { name: /Valentina/ }).click();
   await expect(page.getByRole('heading', { name: /(Buenos días|Buenas tardes|Buenas noches), Valentina/ })).toBeVisible();
+}
+
+/** Ajustes → Módulos (v0.7): new apartments, the demo included, start with both off. */
+async function enableModule(page: Page, name: 'Finanzas' | 'Mercado') {
+  await page.goto('/settings');
+  const toggle = page.getByRole('switch', { name: new RegExp(name) });
+  await toggle.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Activar' }).click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
 }
 
 async function expectNoHorizontalOverflow(page: Page) {
@@ -25,6 +33,7 @@ test('serves a valid web app manifest and service worker', async ({ page, reques
 });
 
 test('demo walkthrough across every module without layout overflow', async ({ page }) => {
+  test.setTimeout(90_000); // every screen, plus switching both modules on
   await enterDemo(page);
   await expectNoHorizontalOverflow(page);
   const isMobile = (page.viewportSize()?.width ?? 1000) < 1024;
@@ -45,8 +54,6 @@ test('demo walkthrough across every module without layout overflow', async ({ pa
   };
 
   await go('Tareas', 'Tareas y obligaciones');
-  if (features.finances) await go('Finanzas', 'Finanzas');
-  if (features.shopping) await go('Mercado', 'Lista de mercado');
   await go('Calendario', 'Calendario');
   await go('Daños', 'Reportes de daños');
   await go('Estadísticas', 'Estadísticas');
@@ -55,11 +62,20 @@ test('demo walkthrough across every module without layout overflow', async ({ pa
 
   if (isMobile) await expect(page.locator('aside')).toBeHidden();
   else await expect(page.locator('aside')).toBeVisible();
+
+  // optional modules: off by default (no menu entry, the URL leads home), then on
+  await expect(nav.getByRole('link', { name: 'Finanzas' })).toHaveCount(0);
+  await page.goto('/shopping');
+  await expect(page).toHaveURL(/\/$/);
+  await enableModule(page, 'Finanzas');
+  await enableModule(page, 'Mercado');
+  await go('Finanzas', 'Finanzas');
+  await go('Mercado', 'Lista de mercado');
 });
 
 test('records an expense end to end and updates balances', async ({ page }) => {
-  test.skip(!features.finances, 'finances module hidden');
   await enterDemo(page);
+  await enableModule(page, 'Finanzas');
   await page.goto('/finances?new=1');
   const dialog = page.getByRole('dialog', { name: 'Nuevo gasto' });
   await dialog.getByLabel('Descripción').fill('Gas natural E2E');
@@ -70,6 +86,21 @@ test('records an expense end to end and updates balances', async ({ page }) => {
   await expect(page.getByText('Gas natural E2E')).toBeVisible();
   await page.getByRole('tab', { name: 'Saldos' }).click();
   await expect(page.getByText('Pagos sugeridos para quedar a paz y salvo')).toBeVisible();
+});
+
+test('Mercado: add an item and tick it, after switching the module on', async ({ page }) => {
+  await enterDemo(page);
+  await enableModule(page, 'Mercado');
+  await page.goto('/shopping');
+  await page.getByLabel('Agregar rápido').first().fill('Café E2E');
+  await page.keyboard.press('Enter');
+  const row = page.getByRole('listitem').filter({ hasText: 'Café E2E' });
+  await expect(row).toBeVisible();
+  await row.getByRole('button', { name: 'Marcar como comprado' }).click();
+  // bought items move to the purchase history
+  await expect(row).toHaveCount(0);
+  await page.getByRole('tab', { name: /Historial de compras/ }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Café E2E' }).getByRole('button', { name: 'Devolver a la lista' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('keeps demo data after a reload (persisted locally)', async ({ page }) => {

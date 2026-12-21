@@ -11,7 +11,8 @@ import { Celebration } from '../feedback/Celebration';
 import { Avatar } from '../ui/Avatar';
 import { PageSkeleton } from '../ui/Feedback';
 import { Sheet } from '../ui/Sheet';
-import { NAV_ITEMS, navItemFor } from './navItems';
+import { navItemFor, navItems } from './navItems';
+import { useModules } from '@/hooks/useModules';
 import { LanguageSwitch, ThemeSwitch } from './PreferenceControls';
 import { ReminderWatcher } from './ReminderWatcher';
 import { AdhocLayer } from '@/features/tasks/AdhocLayer';
@@ -75,6 +76,7 @@ function ApartmentSwitcher() {
 function Sidebar() {
   const { t } = useTranslation();
   const { profile, signOut } = useAuth();
+  const items = navItems(useModules());
   return (
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-surface/60 px-4 py-5 lg:flex">
       <Logo className="px-2" />
@@ -82,7 +84,7 @@ function Sidebar() {
         <ApartmentSwitcher />
       </div>
       <nav aria-label={t('nav.mainNav')} className="mt-6 flex-1 space-y-1">
-        {NAV_ITEMS.map(({ to, labelKey, icon: Icon, section }) => (
+        {items.map(({ to, labelKey, icon: Icon, section }) => (
           <NavLink
             key={to}
             to={to}
@@ -152,8 +154,9 @@ function BottomNav() {
   const { signOut } = useAuth();
   const location = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
-  const primary = NAV_ITEMS.filter((i) => i.primary);
-  const secondary = NAV_ITEMS.filter((i) => !i.primary);
+  const items = navItems(useModules());
+  const primary = items.filter((i) => i.primary);
+  const secondary = items.filter((i) => !i.primary);
   const moreActive = secondary.some((i) => location.pathname.startsWith(i.to));
 
   const itemClass = (active: boolean) =>

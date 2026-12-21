@@ -22,7 +22,6 @@ import type { AdhocTask, ChoreAssignment } from '@/domain/types';
 import { useHousehold, type Household } from '@/hooks/useHousehold';
 import { CountUp } from '@/hooks/useCountUp';
 import { cn } from '@/lib/cn';
-import { features } from '@/config/features';
 import { STATUS_TONE } from '@/features/maintenance/tones';
 import { AwayCard } from '@/features/chores/AwayCard';
 import { toggleAssignment, turnsForWeek } from '@/features/chores/choreActions';
@@ -312,7 +311,7 @@ export default function DashboardPage() {
         <StatTile to="/chores" section="chores" className="col-span-2 lg:col-span-1" icon={<ListChecks className="h-3.5 w-3.5" />} label={t('dashboard.householdChores')} value={<><CountUp value={houseDone} /><span className="text-base font-normal text-subtle">/{weekAssignments.length}</span></>}>
           <ProgressBar className="mt-3" tone="accent" label={t('dashboard.householdChores')} completion value={weekAssignments.length ? houseDone / weekAssignments.length : 0} />
         </StatTile>
-        {!features.finances && (
+        {!h.modules.finances && (
           <>
             <StatTile to="/chores" section="chores" icon={<ListChecks className="h-3.5 w-3.5" />} label={t('dashboard.myPending')} value={<CountUp value={mine.filter((a) => a.status === 'pending').length} />}>
               <p className={cn('mt-1 text-xs', myOverdue > 0 ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-subtle')}>{t('dashboard.overdueCount', { count: myOverdue })}</p>
@@ -322,12 +321,12 @@ export default function DashboardPage() {
             </StatTile>
           </>
         )}
-        {features.finances && (
+        {h.modules.finances && (
           <StatTile to="/finances" section="finances" icon={<Receipt className="h-3.5 w-3.5" />} label={t('dashboard.monthSpending')} value={<span className="block truncate text-xl sm:text-2xl">{h.money(monthTotal)}</span>}>
             <p className="tabular mt-1 truncate text-xs text-subtle">{t('dashboard.myShare', { amount: h.money(myMonthShare) })}</p>
           </StatTile>
         )}
-        {features.finances && (
+        {h.modules.finances && (
           <StatTile
             to="/finances"
             section="finances"
@@ -339,7 +338,7 @@ export default function DashboardPage() {
           </StatTile>
         )}
         <StatTile to="/maintenance" section="maintenance" className="col-span-2 lg:col-span-1" icon={<Wrench className="h-3.5 w-3.5" />} label={t('dashboard.openIssues')} value={<CountUp value={openIssues.length} />}>
-          {features.shopping ? (
+          {h.modules.shopping ? (
             <p className="mt-1 text-xs text-subtle">
               <ShoppingBasket className="mr-1 inline h-3.5 w-3.5" aria-hidden />
               {t('dashboard.pendingCount', { count: pendingShopping.length })} · {t('nav.shopping')}
@@ -405,12 +404,12 @@ export default function DashboardPage() {
         <Card>
           <CardHeader title={t('dashboard.quickActions')} />
           <CardBody className="grid grid-cols-2 gap-3">
-            {features.finances ? (
+            {h.modules.finances ? (
               <QuickAction to="/finances?new=1" section="finances" icon={<Receipt className="h-5 w-5" />} label={t('dashboard.addExpense')} />
             ) : (
               <QuickAction to="/chores?new=1" section="chores" icon={<ListChecks className="h-5 w-5" />} label={t('chores.newChore')} />
             )}
-            {features.shopping ? (
+            {h.modules.shopping ? (
               <QuickAction to="/shopping" section="shopping" icon={<Plus className="h-5 w-5" />} label={t('dashboard.addItem')} />
             ) : (
               <QuickAction to="/stats" section="stats" icon={<Activity className="h-5 w-5" />} label={t('nav.stats')} />
@@ -437,7 +436,7 @@ export default function DashboardPage() {
                       <span className="block truncate text-sm font-medium">{e.title}</span>
                       <span className="text-xs text-muted">
                         {dayLabel(date)} · {t(`calendar.kinds.${e.kind}`)}
-                        {features.finances && e.amount ? ` · ${h.money(e.amount)}` : ''}
+                        {h.modules.finances && e.amount ? ` · ${h.money(e.amount)}` : ''}
                       </span>
                     </span>
                   </li>
@@ -447,7 +446,7 @@ export default function DashboardPage() {
           </CardBody>
         </Card>
 
-        {features.shopping && (
+        {h.modules.shopping && (
           <Card data-section="shopping">
             <CardHeader title={t('dashboard.shoppingPending')} icon={<ShoppingBasket className="h-4.5 w-4.5" />} action={<ViewAll to="/shopping" />} />
             <CardBody>

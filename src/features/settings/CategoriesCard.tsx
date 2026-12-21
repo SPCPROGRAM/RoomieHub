@@ -9,7 +9,6 @@ import { Segmented } from '@/components/ui/Segmented';
 import { categorySchema } from '@/domain/schemas';
 import { PALETTE, type CategoryScope, type PaletteColor } from '@/domain/types';
 import type { Household } from '@/hooks/useHousehold';
-import { features } from '@/config/features';
 import { cn } from '@/lib/cn';
 import { paletteOf } from '@/lib/palette';
 
@@ -34,7 +33,7 @@ export function ColorPicker({ value, onChange, label }: { value: string; onChang
 export function CategoriesCard({ h }: { h: Household }) {
   const { t } = useTranslation();
   const confirm = useConfirm();
-  const scopes = (['chore', 'expense', 'shopping'] as const).filter((s) => s === 'chore' || (s === 'expense' ? features.finances : features.shopping));
+  const scopes = (['chore', 'expense', 'shopping'] as const).filter((s) => s === 'chore' || (s === 'expense' ? h.modules.finances : h.modules.shopping));
   const [scope, setScope] = useState<CategoryScope>(scopes[0] ?? 'chore');
   const [name, setName] = useState('');
   const [color, setColor] = useState<PaletteColor>('teal');

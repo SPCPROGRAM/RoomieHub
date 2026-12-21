@@ -1,10 +1,9 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { Navigate, type RouteObject } from 'react-router';
-import { features } from '@/config/features';
+import type { RouteObject } from 'react-router';
 import { AppShell } from '@/components/layout/AppShell';
 import { ErrorBoundary } from '@/components/feedback/ErrorBoundary';
 import { NotFoundPage } from '@/features/misc/NotFoundPage';
-import { FullScreenLoader, RequireApartment, RequireAuth, RequireGuest } from './guards';
+import { FullScreenLoader, RequireApartment, RequireAuth, RequireGuest, RequireModule } from './guards';
 
 // Screens outside the app shell (sign in, join, first apartment): split too, they carry the
 // forms (react-hook-form + zod) that the shell itself does not need.
@@ -59,9 +58,9 @@ export const routes: RouteObject[] = [
           { index: true, element: <DashboardPage /> },
           { path: 'chores', element: <ChoresPage /> },
           // hidden modules redirect home (see src/config/features.ts)
-          { path: 'finances', element: features.finances ? <FinancesPage /> : <Navigate to="/" replace /> },
+          { path: 'finances', element: <RequireModule module="finances"><FinancesPage /></RequireModule> },
           { path: 'calendar', element: <CalendarPage /> },
-          { path: 'shopping', element: features.shopping ? <ShoppingPage /> : <Navigate to="/" replace /> },
+          { path: 'shopping', element: <RequireModule module="shopping"><ShoppingPage /></RequireModule> },
           { path: 'house', element: <HousePage /> },
           { path: 'stats', element: <StatsPage /> },
           { path: 'maintenance', element: <MaintenancePage /> },

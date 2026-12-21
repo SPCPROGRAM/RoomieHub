@@ -10,7 +10,6 @@ import { Segmented } from '@/components/ui/Segmented';
 import { formatDate } from '@/domain/dates';
 import type { MaintenanceReport } from '@/domain/types';
 import { useHousehold } from '@/hooks/useHousehold';
-import { features } from '@/config/features';
 import { ReportDetailSheet } from './ReportDetailSheet';
 import { readDraft } from '@/hooks/useFormDraft';
 import { ReportFormSheet, reportDraftKey } from './ReportFormSheet';
@@ -95,7 +94,7 @@ export default function MaintenancePage() {
                             {r.photo_paths.length}
                           </span>
                         )}
-                        {features.finances && cost > 0 && <span className="tabular">{h.money(cost)}</span>}
+                        {h.modules.finances && cost > 0 && <span className="tabular">{h.money(cost)}</span>}
                       </div>
                     </div>
                     <ChevronRight className="mt-2 h-4 w-4 shrink-0 text-subtle" aria-hidden />

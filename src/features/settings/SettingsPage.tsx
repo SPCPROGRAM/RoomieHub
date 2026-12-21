@@ -21,6 +21,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { CategoriesCard, ColorPicker } from './CategoriesCard';
 import { HelpCard } from './HelpCard';
 import { InvitesCard } from './InvitesCard';
+import { ModulesCard } from './ModulesCard';
 import { NotificationsCard } from './NotificationsCard';
 
 function ProfileCard() {
@@ -306,6 +307,7 @@ export default function SettingsPage() {
         </div>
         <div className="space-y-5">
           <ApartmentCard />
+          <ModulesCard h={h} />
           <CategoriesCard h={h} />
           <AccountCard />
           <HelpCard />

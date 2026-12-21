@@ -14,7 +14,6 @@ import { choreCompliance, participationByMember, spendingByCategory, spendingByM
 import { useHousehold } from '@/hooks/useHousehold';
 import { paletteOf } from '@/lib/palette';
 import { cn } from '@/lib/cn';
-import { features } from '@/config/features';
 
 export default function StatsPage() {
   const { t } = useTranslation();
@@ -32,7 +31,7 @@ export default function StatsPage() {
   const total6 = monthly.reduce((s, m) => s + m.total, 0);
   const monthsWithData = monthly.filter((m) => m.total > 0).length;
 
-  const hasFinance = features.finances && recentExpenses.length > 0;
+  const hasFinance = h.modules.finances && recentExpenses.length > 0;
   const hasChores = recentAssignments.length > 0;
   const shortMonth = (m: string) => new Intl.DateTimeFormat(h.intl, { month: 'short', timeZone: 'UTC' }).format(new Date(`${m}-01T00:00:00Z`));
 

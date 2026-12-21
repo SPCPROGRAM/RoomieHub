@@ -3,7 +3,6 @@ import { BellRing, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { InstallButton } from '@/components/layout/StatusBanners';
 import { Button } from '@/components/ui/Button';
-import { features } from '@/config/features';
 import { tourSteps, type TourStepId } from '@/domain/onboarding';
 import { enablePush, pushAvailable } from '@/features/settings/pushActions';
 import { useHousehold } from '@/hooks/useHousehold';
@@ -68,7 +67,8 @@ export default function Tour({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const h = useHousehold();
   const toast = useToast();
-  const steps = useMemo(() => tourSteps({ finances: features.finances, shopping: features.shopping, isAdmin: h.isAdmin }), [h.isAdmin]);
+  const { finances, shopping } = h.modules;
+  const steps = useMemo(() => tourSteps({ finances, shopping, isAdmin: h.isAdmin }), [finances, shopping, h.isAdmin]);
   const [index, setIndex] = useState(0);
   const step = steps[index]!;
   const last = index === steps.length - 1;
@@ -135,7 +135,7 @@ export default function Tour({ onClose }: { onClose: () => void }) {
 
   // the card sits on the half of the screen the highlight does not use
   const cardAtTop = rect !== null && rect.top + rect.height / 2 > window.innerHeight / 2;
-  const modulesKey = features.finances && features.shopping ? 'both' : features.finances ? 'finances' : 'shopping';
+  const modulesKey = h.modules.finances && h.modules.shopping ? 'both' : h.modules.finances ? 'finances' : 'shopping';
   const body = step === 'modules' ? t(`tour.steps.modules.${modulesKey}`) : t(`tour.steps.${step}.body`);
 
   return (
