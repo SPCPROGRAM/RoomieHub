@@ -1,4 +1,5 @@
 import type {
+  AdhocTask,
   Apartment,
   CalendarEvent,
   Category,
@@ -47,6 +48,13 @@ export interface ChoreInput {
 }
 
 export type HouseNoteInput = Pick<HouseNote, 'kind' | 'title' | 'body' | 'pinned' | 'expires_on'>;
+
+/** A task for an exact time. Created planned (or in progress); "done" only through completeAdhocTask. */
+export type AdhocTaskInput = Pick<AdhocTask, 'title' | 'chore_id' | 'assignee_id' | 'scheduled_at' | 'duration_min' | 'note' | 'linked_assignment_id'> & {
+  id?: UUID;
+  photo_paths?: string[];
+};
+export type AdhocTaskPatch = Partial<Omit<AdhocTaskInput, 'id'>> & { status?: Exclude<AdhocTask['status'], 'done'> };
 
 export interface ExpenseInput {
   description: string;
@@ -108,7 +116,7 @@ export interface Repository {
 
   // profile
   getProfile(userId: UUID): Promise<Profile | null>;
-  updateProfile(userId: UUID, patch: Partial<Pick<Profile, 'display_name' | 'avatar_color' | 'locale' | 'notify_daily' | 'notify_due' | 'notify_damage' | 'notify_nudge' | 'notify_cover'>>): Promise<void>;
+  updateProfile(userId: UUID, patch: Partial<Pick<Profile, 'display_name' | 'avatar_color' | 'locale' | 'notify_daily' | 'notify_due' | 'notify_damage' | 'notify_nudge' | 'notify_cover' | 'notify_adhoc'>>): Promise<void>;
 
   // push notifications (this device)
   savePushSubscription(sub: { endpoint: string; p256dh: string; auth: string; userAgent: string | null }): Promise<void>;
@@ -163,6 +171,14 @@ export interface Repository {
   deleteAbsence(id: UUID): Promise<void>;
   /** Close an absence after coming back: hand over the given turns (as agreed swaps) and mark it settled. */
   settleAbsence(id: UUID, changes: { id: UUID; assignee_id: UUID }[]): Promise<void>;
+
+  // tasks with an exact time
+  createAdhocTask(apartmentId: UUID, input: AdhocTaskInput): Promise<AdhocTask>;
+  /** Reschedule, reassign, start, cancel, mark not done or reopen (back to planned). */
+  updateAdhocTask(id: UUID, patch: AdhocTaskPatch): Promise<void>;
+  /** Mark done (now, or `doneAt` for "ya la hice") and close the linked pending turn. */
+  completeAdhocTask(id: UUID, doneAt: string | null): Promise<void>;
+  deleteAdhocTask(id: UUID): Promise<void>;
 
   // house board
   createNote(apartmentId: UUID, input: HouseNoteInput): Promise<HouseNote>;

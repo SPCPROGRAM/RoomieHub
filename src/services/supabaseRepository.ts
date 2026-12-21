@@ -2,6 +2,7 @@ import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js';
 import { env } from '@/config/env';
 import type {
   ActivityLog,
+  AdhocTask,
   Apartment,
   CalendarEvent,
   Category,
@@ -42,6 +43,7 @@ const REALTIME_TABLES = [
   'member_absences',
   'chore_nudges',
   'house_notes',
+  'adhoc_tasks',
   'activity_logs',
 ] as const;
 
@@ -220,6 +222,7 @@ export class SupabaseRepository implements Repository {
       absences,
       nudges,
       notes,
+      adhoc,
     ] = await Promise.all([
       sb.from('apartments').select('*').eq('id', apartmentId).single().then(check),
       byApt('apartment_members', '*, profile:profiles(id, display_name, avatar_color)').order('joined_at').then(check),
@@ -249,6 +252,11 @@ export class SupabaseRepository implements Repository {
         .order('pinned', { ascending: false })
         .order('created_at', { ascending: false })
         .then((r) => (r.error ? [] : r.data)),
+      // tasks of the last 60 days and upcoming ones; tolerated if the table is not there yet
+      byApt('adhoc_tasks')
+        .gte('scheduled_at', new Date(Date.now() - 60 * 86_400_000).toISOString())
+        .order('scheduled_at')
+        .then((r) => (r.error ? [] : r.data)),
     ]);
 
     type Row = Record<string, unknown>;
@@ -274,6 +282,7 @@ export class SupabaseRepository implements Repository {
       absences: absences as unknown as MemberAbsence[],
       nudges: nudges as unknown as ChoreNudge[],
       notes: notes as unknown as HouseNote[],
+      adhoc: adhoc as unknown as AdhocTask[],
       activity: activity as unknown as ActivityLog[],
       fetchedAt: new Date().toISOString(),
     };
@@ -380,6 +389,23 @@ export class SupabaseRepository implements Repository {
       check(await this.sb.from('chore_assignments').update({ assignee_id: c.assignee_id, swapped_at: now }).eq('id', c.id).eq('status', 'pending'));
     }
     check(await this.sb.from('member_absences').update({ settled_at: now }).eq('id', id));
+  }
+
+  // ---------------------------------------------------------------- tasks with an exact time
+  async createAdhocTask(apartmentId: UUID, input: Parameters<Repository['createAdhocTask']>[1]): Promise<AdhocTask> {
+    const user = await this.getSession();
+    return check(
+      await this.sb.from('adhoc_tasks').insert({ apartment_id: apartmentId, created_by: user?.id, ...input }).select('*').single(),
+    ) as AdhocTask;
+  }
+  async updateAdhocTask(id: UUID, patch: Parameters<Repository['updateAdhocTask']>[1]) {
+    check(await this.sb.from('adhoc_tasks').update(patch).eq('id', id));
+  }
+  async completeAdhocTask(id: UUID, doneAt: string | null) {
+    check(await this.sb.rpc('complete_adhoc_task', { p_id: id, p_done_at: doneAt }));
+  }
+  async deleteAdhocTask(id: UUID) {
+    check(await this.sb.from('adhoc_tasks').delete().eq('id', id));
   }
 
   // ---------------------------------------------------------------- house board
