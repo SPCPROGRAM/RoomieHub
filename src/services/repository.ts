@@ -116,7 +116,7 @@ export interface Repository {
 
   // profile
   getProfile(userId: UUID): Promise<Profile | null>;
-  updateProfile(userId: UUID, patch: Partial<Pick<Profile, 'display_name' | 'avatar_color' | 'locale' | 'notify_daily' | 'notify_due' | 'notify_damage' | 'notify_nudge' | 'notify_cover' | 'notify_adhoc'>>): Promise<void>;
+  updateProfile(userId: UUID, patch: Partial<Pick<Profile, 'display_name' | 'avatar_color' | 'locale' | 'notify_daily' | 'notify_due' | 'notify_damage' | 'notify_nudge' | 'notify_cover' | 'notify_adhoc' | 'notify_weekly'>>): Promise<void>;
 
   // push notifications (this device)
   savePushSubscription(sub: { endpoint: string; p256dh: string; auth: string; userAgent: string | null }): Promise<void>;
@@ -149,7 +149,7 @@ export interface Repository {
   // chores & rotation
   createChore(apartmentId: UUID, input: ChoreInput): Promise<Chore>;
   updateChore(id: UUID, patch: Partial<ChoreInput> & { archived_at?: string | null }): Promise<void>;
-  updateRotation(apartmentId: UUID, patch: Partial<Pick<RotationSettings, 'member_order' | 'anchor_week' | 'auto_generate' | 'repetition_threshold' | 'last_generated_week' | 'compensate_absences'>>): Promise<void>;
+  updateRotation(apartmentId: UUID, patch: Partial<Pick<RotationSettings, 'member_order' | 'anchor_week' | 'auto_generate' | 'repetition_threshold' | 'last_generated_week' | 'compensate_absences' | 'fairness_weeks' | 'fairness_threshold' | 'streaks_enabled'>>): Promise<void>;
   insertAssignments(rows: NewAssignment[]): Promise<void>;
   /** Remove PENDING assignments from `weekStart` on (only that week unless `onwards`), optionally of one chore. Done ones stay. */
   deletePendingAssignments(apartmentId: UUID, weekStart: ISODate, opts?: { choreId?: UUID; onwards?: boolean; includeSkipped?: boolean }): Promise<void>;
