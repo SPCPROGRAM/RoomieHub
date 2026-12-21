@@ -23,6 +23,8 @@ interface ApartmentState {
   status: Status;
   /** The snapshot shown comes from the offline cache, not from the server. */
   fromCache: boolean;
+  /** Showing the saved copy at start-up while the fresh one downloads (online: no offline banner). */
+  revalidating: boolean;
   online: boolean;
   refresh: () => Promise<void>;
   /**
@@ -48,6 +50,8 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [status, setStatus] = useState<Status>('idle');
   const [fromCache, setFromCache] = useState(false);
+  const [revalidating, setRevalidating] = useState(false);
+  const shownApartment = useRef<UUID | null>(null);
   const generatedFor = useRef(new Set<string>());
   const loadSeq = useRef(0);
 
@@ -67,7 +71,7 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
     } catch {
       // offline: fall back to the last apartment we know about
       const saved = localStorage.getItem(selectedKey(user.id));
-      const cached = saved ? loadCached(user.id, saved) : null;
+      const cached = saved ? await loadCached(user.id, saved) : null;
       if (cached) {
         setApartments([cached.apartment]);
         setApartmentId(cached.apartment.id);
@@ -82,6 +86,7 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
     setApartmentsLoaded(false);
     setApartmentId(null);
     setSnapshot(null);
+    shownApartment.current = null;
     setStatus('idle');
     generatedFor.current.clear();
     if (user) void reloadApartments();
@@ -91,6 +96,7 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
     (id: UUID) => {
       if (user) localStorage.setItem(selectedKey(user.id), id);
       setSnapshot(null);
+      shownApartment.current = null;
       setApartmentId(id);
     },
     [user],
@@ -133,8 +139,21 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
     if (!user || !apartmentId) return;
     const seq = ++loadSeq.current;
     setStatus((s) => (s === 'ready' ? s : 'loading'));
+    let fresh = false;
+    // first load of this apartment: open with the saved copy while the fresh one downloads
+    if (repo.mode === 'supabase' && shownApartment.current !== apartmentId) {
+      void loadCached(user.id, apartmentId).then((cached) => {
+        if (!cached || fresh || seq !== loadSeq.current) return;
+        shownApartment.current = apartmentId;
+        setSnapshot(cached);
+        setFromCache(true);
+        setRevalidating(true);
+        setStatus('ready');
+      });
+    }
     try {
       let snap = await repo.loadSnapshot(apartmentId);
+      fresh = true;
       if (await ensureCurrentWeek(snap)) {
         snap = await repo.loadSnapshot(apartmentId);
         // the new week may start with someone away: tell whoever covers (sent once per turn)
@@ -145,14 +164,20 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
         if (covers.length) void repo.notifyCover(covers.map((a) => a.id));
       }
       if (seq !== loadSeq.current) return;
+      shownApartment.current = apartmentId;
       setSnapshot(snap);
       setFromCache(false);
+      setRevalidating(false);
       setStatus('ready');
-      if (repo.mode === 'supabase') saveSnapshot(user.id, snap);
+      if (repo.mode === 'supabase') void saveSnapshot(user.id, snap);
     } catch {
+      fresh = true;
       if (seq !== loadSeq.current) return;
-      const cached = repo.mode === 'supabase' ? loadCached(user.id, apartmentId) : null;
+      setRevalidating(false);
+      const cached = repo.mode === 'supabase' ? await loadCached(user.id, apartmentId) : null;
+      if (seq !== loadSeq.current) return;
       if (cached) {
+        shownApartment.current = apartmentId;
         setSnapshot(cached);
         setFromCache(true);
         setStatus('ready');
@@ -168,8 +193,8 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
 
   // reload when connectivity returns
   useEffect(() => {
-    if (online && fromCache) void refresh();
-  }, [online, fromCache, refresh]);
+    if (online && fromCache && !revalidating) void refresh();
+  }, [online, fromCache, revalidating, refresh]);
 
   // realtime changes from the other roomies (debounced)
   useEffect(() => {
@@ -210,8 +235,8 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<ApartmentState>(
-    () => ({ apartments, apartmentsLoaded, apartmentId, selectApartment, reloadApartments, snapshot, status, fromCache, online, refresh, run }),
-    [apartments, apartmentsLoaded, apartmentId, selectApartment, reloadApartments, snapshot, status, fromCache, online, refresh, run],
+    () => ({ apartments, apartmentsLoaded, apartmentId, selectApartment, reloadApartments, snapshot, status, fromCache, revalidating, online, refresh, run }),
+    [apartments, apartmentsLoaded, apartmentId, selectApartment, reloadApartments, snapshot, status, fromCache, revalidating, online, refresh, run],
   );
   return <ApartmentContext.Provider value={value}>{children}</ApartmentContext.Provider>;
 }
