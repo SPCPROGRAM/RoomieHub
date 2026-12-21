@@ -39,7 +39,7 @@ function Fallback({ error, onRetry }: { error: unknown; onRetry: () => void }) {
  * One broken screen must not take the whole app down: it shows a way out (retry, home) and the
  * error goes to the local log (Ajustes → Información). Key it by route so moving away resets it.
  */
-export class ErrorBoundary extends Component<{ children: ReactNode }, { error: unknown }> {
+export class ErrorBoundary extends Component<{ children: ReactNode; /** Shown instead of the default screen (e.g. null for an optional overlay). */ fallback?: ReactNode; onError?: () => void }, { error: unknown }> {
   override state: { error: unknown } = { error: null };
 
   static getDerivedStateFromError(error: unknown) {
@@ -49,10 +49,11 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: u
   override componentDidCatch(error: unknown, info: ErrorInfo) {
     void info;
     logError(error);
+    this.props.onError?.();
   }
 
   override render() {
-    if (this.state.error) return <Fallback error={this.state.error} onRetry={() => this.setState({ error: null })} />;
+    if (this.state.error) return this.props.fallback !== undefined ? this.props.fallback : <Fallback error={this.state.error} onRetry={() => this.setState({ error: null })} />;
     return this.props.children;
   }
 }

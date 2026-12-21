@@ -9,6 +9,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { EmptyState, ProgressBar } from '@/components/ui/Feedback';
+import { TourOfferCard } from '@/features/onboarding/TourOfferCard';
 import { ProgressRing } from '@/components/ui/ProgressRing';
 import { myTasksToday, nextTask, overdueTasks } from '@/domain/adhoc';
 import { homeNotices } from '@/domain/board';
@@ -145,6 +146,7 @@ function Hero({
   return (
     <section
       data-section="home"
+      data-tour="turns"
       className="relative overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-brand-600 via-brand-700 to-brand-900 p-5 text-white shadow-[0_18px_40px_-18px_rgb(15_98_91/0.7)] sm:p-7 dark:from-brand-800 dark:via-brand-900 dark:to-brand-950"
     >
       {/* soft light blobs, purely decorative */}
@@ -301,6 +303,7 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6">
       <Hero h={h} mine={mine} myTasks={tasksToday.filter((x) => x.assignee_id === h.userId)} next={upNext} choreTitle={choreTitle} dayLabel={dayLabel} />
+      <TourOfferCard />
       <AwayCard h={h} compact />
       <HouseNotices h={h} />
 

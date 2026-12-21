@@ -3,7 +3,9 @@
 import { readFileSync } from 'node:fs';
 import { gzipSync, brotliCompressSync } from 'node:zlib';
 
-const BUDGET_KB = 160;
+// 160 → 165 (v0.7, guía rápida): el piso de librerías es ~116 KB y el texto en español viaja con la
+// primera carga (se pinta sin esperar). Sube solo con una razón anotada aquí.
+const BUDGET_KB = 165;
 
 const html = readFileSync('dist/index.html', 'utf8');
 const files = [...new Set([...html.matchAll(/\/assets\/[^"]+\.js/g)].map((m) => m[0]))];

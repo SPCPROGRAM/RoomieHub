@@ -15,6 +15,7 @@ import { NAV_ITEMS, navItemFor } from './navItems';
 import { LanguageSwitch, ThemeSwitch } from './PreferenceControls';
 import { ReminderWatcher } from './ReminderWatcher';
 import { AdhocLayer } from '@/features/tasks/AdhocLayer';
+import { OnboardingProvider } from '@/features/onboarding/OnboardingProvider';
 import { DemoBanner, InstallButton, OfflineBanner } from './StatusBanners';
 
 function ApartmentSwitcher() {
@@ -87,6 +88,7 @@ function Sidebar() {
             to={to}
             end={to === '/'}
             data-section={section}
+            data-tour={`nav-${section}`}
             className={({ isActive }) =>
               cn(
                 'pressable group flex items-center gap-3 rounded-xl px-2 py-2 text-sm font-medium',
@@ -164,7 +166,7 @@ function BottomNav() {
       <nav aria-label={t('nav.mainNav')} className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 backdrop-blur-md lg:hidden">
         <div className="mx-auto flex max-w-lg">
           {primary.map(({ to, labelKey, icon: Icon, section }) => (
-            <NavLink key={to} to={to} end={to === '/'} data-section={section} className={({ isActive }) => itemClass(isActive)}>
+            <NavLink key={to} to={to} end={to === '/'} data-section={section} data-tour={`nav-${section}`} className={({ isActive }) => itemClass(isActive)}>
               {({ isActive }) => (
                 <>
                   <span className={pillClass(isActive)}>
@@ -175,7 +177,7 @@ function BottomNav() {
               )}
             </NavLink>
           ))}
-          <button type="button" onClick={() => setMoreOpen(true)} data-section={navItemFor(location.pathname).section} className={itemClass(moreActive)} aria-haspopup="dialog">
+          <button type="button" onClick={() => setMoreOpen(true)} data-section={navItemFor(location.pathname).section} data-tour="nav-more" className={itemClass(moreActive)} aria-haspopup="dialog">
             <span className={pillClass(moreActive)}>
               <MoreHorizontal className="h-5 w-5" aria-hidden />
             </span>
@@ -223,6 +225,7 @@ export function AppShell() {
   const location = useLocation();
   const section = navItemFor(location.pathname).section;
   return (
+    <OnboardingProvider>
     <div className="flex min-h-dvh">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
@@ -245,5 +248,6 @@ export function AppShell() {
       <AdhocLayer />
       <Celebration />
     </div>
+    </OnboardingProvider>
   );
 }

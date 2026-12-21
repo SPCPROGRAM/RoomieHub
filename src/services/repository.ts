@@ -157,7 +157,7 @@ export interface Repository {
 
   // profile
   getProfile(userId: UUID): Promise<Profile | null>;
-  updateProfile(userId: UUID, patch: Partial<Pick<Profile, 'display_name' | 'avatar_color' | 'locale' | 'notify_daily' | 'notify_due' | 'notify_damage' | 'notify_nudge' | 'notify_cover' | 'notify_adhoc' | 'notify_weekly'>>): Promise<void>;
+  updateProfile(userId: UUID, patch: Partial<Pick<Profile, 'display_name' | 'avatar_color' | 'locale' | 'notify_daily' | 'notify_due' | 'notify_damage' | 'notify_nudge' | 'notify_cover' | 'notify_adhoc' | 'notify_weekly' | 'onboarding_completed_at' | 'onboarding_version'>>): Promise<void>;
 
   // push notifications (this device)
   savePushSubscription(sub: { endpoint: string; p256dh: string; auth: string; userAgent: string | null }): Promise<void>;

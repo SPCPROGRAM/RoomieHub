@@ -85,6 +85,9 @@ export function createDemoDB(now: Date = new Date()): DemoDB {
       display_name: u.display_name,
       avatar_color: u.avatar_color,
       locale: 'es',
+      // the demo household already uses RoomieHub: the guide is offered with a card, not forced
+      onboarding_version: 0,
+      onboarding_completed_at: null,
       created_at: created,
       updated_at: created,
     })),
