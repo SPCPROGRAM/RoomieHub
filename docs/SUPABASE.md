@@ -20,7 +20,7 @@ Necesitas una cuenta gratuita en <https://supabase.com>. Todo lo demás está pr
 4. `20261124000004_storage_realtime.sql`
 5. `20261125000001_grants.sql`
 
-O pega de una vez `supabase/setup_all.sql` (solo en un proyecto nuevo y vacío).
+O pega de una vez `supabase/setup_all.sql` (solo en un proyecto nuevo y vacío; se regenera con `npm run db:bundle`).
 
 **Opción B — Supabase CLI:**
 

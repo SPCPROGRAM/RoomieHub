@@ -1,4 +1,5 @@
 -- RoomieHub: todas las migraciones en un solo archivo (generado). Solo para un proyecto NUEVO y vacío.
+-- No lo edites a mano: cambia supabase/migrations/ y corre `npm run db:bundle`.
 
 -- ===== 20261124000001_schema.sql =====
 -- RoomieHub · 0001 · Schema
@@ -1233,3 +1234,586 @@ revoke all on all tables in schema public from anon;
 
 -- Tables added by future migrations get the same baseline (they must still enable RLS).
 alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
+
+-- ===== 20261126000001_notifications.sql =====
+-- RoomieHub · 0006 · Push notifications
+-- Devices subscribe (one row per browser/phone), each person chooses which notices to get,
+-- and a scheduled Edge Function ("notify") sends them. Secrets (function URL + shared secret)
+-- live in Supabase Vault, never in this file.
+
+-- ---------------------------------------------------------------------------
+-- Preferences (per person)
+-- ---------------------------------------------------------------------------
+alter table public.profiles
+  add column if not exists notify_daily  boolean not null default true,  -- 7:00 "today you have…"
+  add column if not exists notify_due    boolean not null default true,  -- 20:00 "still pending…"
+  add column if not exists notify_damage boolean not null default true;  -- new damage report
+
+-- ---------------------------------------------------------------------------
+-- Push subscriptions (per device)
+-- ---------------------------------------------------------------------------
+create table if not exists public.push_subscriptions (
+  id               uuid primary key default gen_random_uuid(),
+  user_id          uuid not null references public.profiles (id) on delete cascade,
+  endpoint         text not null unique check (endpoint ~ '^https://' and char_length(endpoint) <= 1000),
+  p256dh           text not null check (char_length(p256dh) <= 200),
+  auth             text not null check (char_length(auth) <= 100),
+  user_agent       text check (char_length(user_agent) <= 300),
+  created_at       timestamptz not null default now(),
+  last_success_at  timestamptz
+);
+
+create index if not exists push_subscriptions_user_idx on public.push_subscriptions (user_id);
+
+alter table public.push_subscriptions enable row level security;
+
+drop policy if exists push_select on public.push_subscriptions;
+drop policy if exists push_delete on public.push_subscriptions;
+create policy push_select on public.push_subscriptions for select to authenticated
+  using (user_id = (select auth.uid()));
+create policy push_delete on public.push_subscriptions for delete to authenticated
+  using (user_id = (select auth.uid()));
+
+-- writes go through save_push_subscription() only
+grant select, delete on public.push_subscriptions to authenticated;
+revoke insert, update on public.push_subscriptions from authenticated;
+revoke all on public.push_subscriptions from anon;
+
+-- Register (or move) a device to the current user. A phone that changes hands moves its
+-- subscription to the new owner instead of failing on the unique endpoint.
+create or replace function public.save_push_subscription(p_endpoint text, p_p256dh text, p_auth text, p_user_agent text default null)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'not_authenticated' using errcode = '28000';
+  end if;
+  insert into public.push_subscriptions (user_id, endpoint, p256dh, auth, user_agent)
+  values (auth.uid(), p_endpoint, p_p256dh, p_auth, left(p_user_agent, 300))
+  on conflict (endpoint) do update
+    set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth,
+        user_agent = excluded.user_agent, created_at = now();
+end;
+$$;
+
+revoke execute on function public.save_push_subscription(text, text, text, text) from public, anon;
+grant execute on function public.save_push_subscription(text, text, text, text) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Delivery log: makes every scheduled run idempotent (one daily digest per person per day…)
+-- Only the Edge Function (service role) reads/writes it.
+-- ---------------------------------------------------------------------------
+create table if not exists public.notification_deliveries (
+  user_id     uuid not null references public.profiles (id) on delete cascade,
+  dedupe_key  text not null,
+  sent_at     timestamptz not null default now(),
+  primary key (user_id, dedupe_key)
+);
+
+alter table public.notification_deliveries enable row level security;
+revoke all on public.notification_deliveries from anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- New damage report -> call the Edge Function right away (via pg_net).
+-- Never blocks or fails the insert: if anything is missing, it simply does nothing.
+-- ---------------------------------------------------------------------------
+create or replace function public.notify_new_damage()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_url text;
+  v_secret text;
+begin
+  select decrypted_secret into v_url from vault.decrypted_secrets where name = 'roomiehub_notify_url';
+  select decrypted_secret into v_secret from vault.decrypted_secrets where name = 'roomiehub_cron_secret';
+  if v_url is null or v_secret is null then
+    return new;
+  end if;
+  perform net.http_post(
+    url := v_url,
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', v_secret),
+    body := jsonb_build_object('job', 'damage', 'report_id', new.id)
+  );
+  return new;
+exception when others then
+  return new;
+end;
+$$;
+
+drop trigger if exists maintenance_reports_notify on public.maintenance_reports;
+create trigger maintenance_reports_notify
+  after insert on public.maintenance_reports
+  for each row execute function public.notify_new_damage();
+
+-- ---------------------------------------------------------------------------
+-- Schedules (Supabase only: needs pg_cron + pg_net). Times are UTC; Colombia is UTC-5:
+--   12:00 UTC = 07:00 Bogotá (daily digest) · 01:00 UTC = 20:00 Bogotá (still pending)
+-- ---------------------------------------------------------------------------
+do $outer$
+begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_net')
+     and exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    create extension if not exists pg_net with schema extensions;
+    create extension if not exists pg_cron with schema pg_catalog;
+
+    perform cron.schedule('roomiehub-daily', '0 12 * * *', $job$
+      select net.http_post(
+        url := (select decrypted_secret from vault.decrypted_secrets where name = 'roomiehub_notify_url'),
+        headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret',
+                   (select decrypted_secret from vault.decrypted_secrets where name = 'roomiehub_cron_secret')),
+        body := '{"job":"daily"}'::jsonb)
+    $job$);
+
+    perform cron.schedule('roomiehub-due', '0 1 * * *', $job$
+      select net.http_post(
+        url := (select decrypted_secret from vault.decrypted_secrets where name = 'roomiehub_notify_url'),
+        headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret',
+                   (select decrypted_secret from vault.decrypted_secrets where name = 'roomiehub_cron_secret')),
+        body := '{"job":"due"}'::jsonb)
+    $job$);
+  end if;
+end;
+$outer$;
+
+-- ===== 20261126000002_service_role_grants.sql =====
+-- RoomieHub · 0007 · Privileges for the server role
+-- New Supabase projects don't grant table privileges to service_role automatically either.
+-- The "notify" Edge Function uses service_role (it bypasses RLS by design, server-side only)
+-- and failed with "permission denied for table chore_assignments". Safe to run more than once.
+
+grant usage on schema public to service_role;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+grant execute on all functions in schema public to service_role;
+
+alter default privileges in schema public grant all on tables to service_role;
+alter default privileges in schema public grant all on sequences to service_role;
+alter default privileges in schema public grant execute on functions to service_role;
+
+-- ===== 20261126000003_chore_scheduling.sql =====
+-- RoomieHub · 0008 · Flexible chore scheduling
+--   frequency 'custom_days'  -> specific weekdays (e.g. Mon/Wed/Fri = "día por medio")
+--   rotation_mode 'weekly'          -> same person for the whole cycle (original behaviour)
+--                 'per_occurrence'  -> each occurrence goes to the next person ("hoy yo, mañana otro")
+--                 'fixed'           -> always the same person (fixed_assignee_id)
+-- Existing chores keep working unchanged (defaults). Safe to run more than once.
+
+alter table public.chores
+  add column if not exists schedule_days smallint[] not null default '{}',
+  add column if not exists rotation_mode text not null default 'weekly',
+  add column if not exists fixed_assignee_id uuid;
+
+alter table public.chores drop constraint if exists chores_frequency_check;
+alter table public.chores add constraint chores_frequency_check
+  check (frequency in ('daily', 'twice_weekly', 'weekly', 'biweekly', 'monthly', 'custom_days'));
+
+alter table public.chores drop constraint if exists chores_rotation_mode_check;
+alter table public.chores add constraint chores_rotation_mode_check
+  check (rotation_mode in ('weekly', 'per_occurrence', 'fixed'));
+
+alter table public.chores drop constraint if exists chores_schedule_days_check;
+alter table public.chores add constraint chores_schedule_days_check
+  check (
+    schedule_days <@ array[1, 2, 3, 4, 5, 6, 7]::smallint[]
+    and (frequency <> 'custom_days' or cardinality(schedule_days) between 1 and 7)
+  );
+
+alter table public.chores drop constraint if exists chores_fixed_assignee_check;
+alter table public.chores add constraint chores_fixed_assignee_check
+  check (rotation_mode <> 'fixed' or fixed_assignee_id is not null);
+
+alter table public.chores drop constraint if exists chores_fixed_assignee_fkey;
+alter table public.chores add constraint chores_fixed_assignee_fkey
+  foreign key (apartment_id, fixed_assignee_id) references public.apartment_members (apartment_id, user_id);
+
+-- ===== 20261212000001_more_roomies.sql =====
+-- RoomieHub · 0009 · Más roomies (v0.4.0)
+--   * apartments can have up to 20 members (was 10); invitations up to 20 uses (was 10)
+--   * 4 more colours (indigo, emerald, fuchsia, cyan) so bigger households stay distinguishable
+--   * when someone joins, they get a colour nobody else in the apartment is using (if any is free)
+--   * chores.participant_ids: who takes part in a chore's rotation (empty = everyone)
+-- Existing data keeps working unchanged. Safe to run more than once.
+
+-- capacity -------------------------------------------------------------------
+alter table public.apartments drop constraint if exists apartments_max_members_check;
+alter table public.apartments add constraint apartments_max_members_check
+  check (max_members between 1 and 20);
+
+alter table public.invitations drop constraint if exists invitations_max_uses_check;
+alter table public.invitations add constraint invitations_max_uses_check
+  check (max_uses between 1 and 20);
+
+-- colours --------------------------------------------------------------------
+alter table public.profiles drop constraint if exists profiles_avatar_color_check;
+alter table public.profiles add constraint profiles_avatar_color_check
+  check (avatar_color in ('teal', 'violet', 'coral', 'amber', 'sky', 'rose', 'lime', 'slate', 'indigo', 'emerald', 'fuchsia', 'cyan'));
+
+alter table public.categories drop constraint if exists categories_color_check;
+alter table public.categories add constraint categories_color_check
+  check (color in ('teal', 'violet', 'coral', 'amber', 'sky', 'rose', 'lime', 'slate', 'indigo', 'emerald', 'fuchsia', 'cyan'));
+
+-- A member who joins (or comes back) keeps their colour unless another active member already
+-- has it; then they get the first free one. With every colour taken nothing changes.
+create or replace function public.assign_member_color()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_palette constant text[] := array['teal', 'violet', 'coral', 'amber', 'sky', 'rose', 'lime', 'indigo', 'emerald', 'fuchsia', 'cyan', 'slate'];
+  v_current text;
+  v_taken text[];
+  v_free text;
+begin
+  if new.left_at is not null then
+    return new;
+  end if;
+  select avatar_color into v_current from public.profiles where id = new.user_id;
+  select coalesce(array_agg(p.avatar_color), '{}') into v_taken
+  from public.apartment_members m join public.profiles p on p.id = m.user_id
+  where m.apartment_id = new.apartment_id and m.left_at is null and m.user_id <> new.user_id;
+  if v_current is null or not (v_current = any (v_taken)) then
+    return new;
+  end if;
+  select c into v_free from unnest(v_palette) with ordinality as t(c, i)
+  where not (c = any (v_taken)) order by i limit 1;
+  if v_free is not null then
+    update public.profiles set avatar_color = v_free where id = new.user_id;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.assign_member_color() from public, anon, authenticated;
+
+drop trigger if exists apartment_members_assign_color on public.apartment_members;
+create trigger apartment_members_assign_color
+  after insert or update of left_at on public.apartment_members
+  for each row execute function public.assign_member_color();
+
+-- chore participants ---------------------------------------------------------
+alter table public.chores
+  add column if not exists participant_ids uuid[] not null default '{}';
+
+alter table public.chores drop constraint if exists chores_participants_check;
+alter table public.chores add constraint chores_participants_check
+  check (cardinality(participant_ids) <= 20);
+
+-- ===== 20261219000001_member_absences.sql =====
+-- RoomieHub · 0010 · Fuera de casa (ausencias)
+-- A roomie marks the days they are away; their chore turns on those days go to the next available
+-- person in that chore's rotation (the turn keeps original_assignee_id = the absent person, so the
+-- app shows "covers for …"). Safe to run more than once.
+
+create table if not exists public.member_absences (
+  id            uuid primary key default gen_random_uuid(),
+  apartment_id  uuid not null references public.apartments (id) on delete cascade,
+  user_id       uuid not null,
+  starts_on     date not null,
+  ends_on       date not null,
+  note          text check (char_length(note) <= 120),
+  created_by    uuid default auth.uid() references public.profiles (id) on delete set null,
+  created_at    timestamptz not null default now(),
+  foreign key (apartment_id, user_id) references public.apartment_members (apartment_id, user_id) on delete cascade,
+  constraint member_absences_range check (ends_on >= starts_on and ends_on - starts_on <= 365)
+);
+
+create index if not exists member_absences_apartment_idx on public.member_absences (apartment_id, ends_on);
+
+alter table public.member_absences enable row level security;
+
+-- everyone in the household sees who is away; you manage your own absences, the admin anyone's
+drop policy if exists member_absences_select on public.member_absences;
+create policy member_absences_select on public.member_absences for select to authenticated
+  using (public.is_member(apartment_id));
+
+drop policy if exists member_absences_insert on public.member_absences;
+create policy member_absences_insert on public.member_absences for insert to authenticated
+  with check (public.is_member(apartment_id) and (user_id = (select auth.uid()) or public.is_owner(apartment_id)));
+
+drop policy if exists member_absences_update on public.member_absences;
+create policy member_absences_update on public.member_absences for update to authenticated
+  using (public.is_member(apartment_id) and (user_id = (select auth.uid()) or public.is_owner(apartment_id)))
+  with check (public.is_member(apartment_id) and (user_id = (select auth.uid()) or public.is_owner(apartment_id)));
+
+drop policy if exists member_absences_delete on public.member_absences;
+create policy member_absences_delete on public.member_absences for delete to authenticated
+  using (public.is_member(apartment_id) and (user_id = (select auth.uid()) or public.is_owner(apartment_id)));
+
+-- new projects grant nothing by default (see 0005): be explicit
+grant select, insert, update, delete on public.member_absences to authenticated;
+grant select on public.member_absences to service_role;
+
+-- live updates for the other roomies
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (
+       select 1 from pg_publication_tables
+       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'member_absences'
+     ) then
+    alter publication supabase_realtime add table public.member_absences;
+  end if;
+end;
+$$;
+
+-- ===== 20261225000001_convivencia.sql =====
+-- RoomieHub · 0011 · Convivencia (v0.6.0)
+--   1. Recordar a un roomie: one reminder per turn per day, sent as a push by the "notify" function.
+--   2. Avisar a quien cubre: push to whoever takes a turn because someone is away.
+--   3. Tareas puntuales: chores that happen once (frequency 'once' + due_on).
+--   4. Tablero del hogar: WiFi, house rules, useful contacts and notices.
+--   5. Compensar al volver: optional per household; an absence is "settled" once handled.
+-- Everything is additive: the previous version of the app keeps working with it. Safe to run more than once.
+
+-- ---------------------------------------------------------------------------
+-- Preferences for the new notices (on unless the person turns them off)
+-- ---------------------------------------------------------------------------
+alter table public.profiles
+  add column if not exists notify_nudge boolean not null default true,  -- a roomie reminds you of a turn
+  add column if not exists notify_cover boolean not null default true;  -- you cover someone who is away
+
+-- ---------------------------------------------------------------------------
+-- 3. One-off chores
+-- ---------------------------------------------------------------------------
+alter table public.chores add column if not exists due_on date;
+
+alter table public.chores drop constraint if exists chores_frequency_check;
+alter table public.chores add constraint chores_frequency_check
+  check (frequency in ('daily', 'twice_weekly', 'weekly', 'biweekly', 'monthly', 'custom_days', 'once'));
+
+alter table public.chores drop constraint if exists chores_once_due_check;
+alter table public.chores add constraint chores_once_due_check
+  check (frequency <> 'once' or due_on is not null);
+
+-- ---------------------------------------------------------------------------
+-- 5. Compensation after an absence
+-- ---------------------------------------------------------------------------
+alter table public.rotation_settings
+  add column if not exists compensate_absences boolean not null default false;
+
+-- set when the returning roomie gave back the covered turns, or chose not to
+alter table public.member_absences add column if not exists settled_at timestamptz;
+
+-- ---------------------------------------------------------------------------
+-- Calls the "notify" Edge Function (same Vault secrets as the damage notice).
+-- Never fails the caller: without pg_net / secrets it does nothing.
+-- ---------------------------------------------------------------------------
+create or replace function public.call_notify(p_body jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_url text;
+  v_secret text;
+begin
+  select decrypted_secret into v_url from vault.decrypted_secrets where name = 'roomiehub_notify_url';
+  select decrypted_secret into v_secret from vault.decrypted_secrets where name = 'roomiehub_cron_secret';
+  if v_url is null or v_secret is null then
+    return;
+  end if;
+  perform net.http_post(
+    url := v_url,
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', v_secret),
+    body := p_body
+  );
+exception when others then
+  return;
+end;
+$$;
+
+revoke execute on function public.call_notify(jsonb) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 1. Reminders ("nudges")
+-- ---------------------------------------------------------------------------
+create table if not exists public.chore_nudges (
+  id             uuid primary key default gen_random_uuid(),
+  apartment_id   uuid not null references public.apartments (id) on delete cascade,
+  assignment_id  uuid not null references public.chore_assignments (id) on delete cascade,
+  sent_by        uuid references public.profiles (id) on delete set null,
+  sent_to        uuid not null references public.profiles (id) on delete cascade,
+  sent_on        date not null,
+  created_at     timestamptz not null default now(),
+  constraint chore_nudges_once_a_day unique (assignment_id, sent_on)
+);
+
+create index if not exists chore_nudges_apartment_idx on public.chore_nudges (apartment_id, sent_on);
+
+alter table public.chore_nudges enable row level security;
+
+drop policy if exists chore_nudges_select on public.chore_nudges;
+create policy chore_nudges_select on public.chore_nudges for select to authenticated
+  using (public.is_member(apartment_id));
+
+-- rows are only written by nudge_assignment(), which applies the rules
+grant select on public.chore_nudges to authenticated;
+revoke insert, update, delete on public.chore_nudges from authenticated;
+revoke all on public.chore_nudges from anon;
+grant all on public.chore_nudges to service_role;
+
+-- Remind whoever has a pending turn. Returns 'sent', or 'already' when that turn was already
+-- reminded today (by anyone). You cannot remind yourself.
+create or replace function public.nudge_assignment(p_assignment uuid)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_me uuid := auth.uid();
+  a public.chore_assignments%rowtype;
+  v_today date;
+  v_id uuid;
+begin
+  if v_me is null then
+    raise exception 'not_authenticated' using errcode = '28000';
+  end if;
+  select * into a from public.chore_assignments where id = p_assignment;
+  if not found or not public.is_member(a.apartment_id) then
+    raise exception 'not_found' using errcode = 'P0002';
+  end if;
+  if a.status <> 'pending' then
+    raise exception 'not_pending' using errcode = 'P0001';
+  end if;
+  if a.assignee_id = v_me then
+    raise exception 'own_turn' using errcode = 'P0001';
+  end if;
+  if exists (select 1 from public.chores c where c.id = a.chore_id and (c.archived_at is not null or not c.active)) then
+    raise exception 'not_found' using errcode = 'P0002';
+  end if;
+
+  select (now() at time zone coalesce(ap.timezone, 'America/Bogota'))::date into v_today
+  from public.apartments ap where ap.id = a.apartment_id;
+
+  insert into public.chore_nudges (apartment_id, assignment_id, sent_by, sent_to, sent_on)
+  values (a.apartment_id, a.id, v_me, a.assignee_id, v_today)
+  on conflict (assignment_id, sent_on) do nothing
+  returning id into v_id;
+
+  if v_id is null then
+    return 'already';
+  end if;
+  perform public.call_notify(jsonb_build_object('job', 'nudge', 'nudge_id', v_id));
+  return 'sent';
+end;
+$$;
+
+revoke execute on function public.nudge_assignment(uuid) from public, anon;
+grant execute on function public.nudge_assignment(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 2. Tell whoever covers an absent roomie. The app calls it after reorganising turns; only turns
+-- that really are covers (pending, not swapped, taken by someone else) are passed on, and the
+-- function sends each one at most once per person.
+-- ---------------------------------------------------------------------------
+create or replace function public.notify_cover(p_assignment_ids uuid[])
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_ids uuid[];
+begin
+  if auth.uid() is null then
+    raise exception 'not_authenticated' using errcode = '28000';
+  end if;
+  select coalesce(array_agg(a.id), '{}') into v_ids
+  from (
+    select a.id from public.chore_assignments a
+    where a.id = any (p_assignment_ids)
+      and public.is_member(a.apartment_id)
+      and a.status = 'pending'
+      and a.swapped_at is null
+      and a.assignee_id <> a.original_assignee_id
+      and a.assignee_id <> auth.uid()
+    limit 100
+  ) a;
+  if cardinality(v_ids) > 0 then
+    perform public.call_notify(jsonb_build_object('job', 'cover', 'assignment_ids', to_jsonb(v_ids)));
+  end if;
+  return cardinality(v_ids);
+end;
+$$;
+
+revoke execute on function public.notify_cover(uuid[]) from public, anon;
+grant execute on function public.notify_cover(uuid[]) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 4. House board
+-- ---------------------------------------------------------------------------
+create table if not exists public.house_notes (
+  id            uuid primary key default gen_random_uuid(),
+  apartment_id  uuid not null references public.apartments (id) on delete cascade,
+  kind          text not null check (kind in ('wifi', 'rule', 'contact', 'notice')),
+  title         text not null check (char_length(btrim(title)) between 1 and 80),
+  body          text check (char_length(body) <= 1000),
+  pinned        boolean not null default false,
+  expires_on    date,
+  created_by    uuid default auth.uid() references public.profiles (id) on delete set null,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+
+create index if not exists house_notes_apartment_idx on public.house_notes (apartment_id, kind);
+
+drop trigger if exists house_notes_updated_at on public.house_notes;
+create trigger house_notes_updated_at before update on public.house_notes
+  for each row execute function public.set_updated_at();
+
+alter table public.house_notes enable row level security;
+
+-- everyone in the household reads and adds; you edit your own, the admin anyone's
+drop policy if exists house_notes_select on public.house_notes;
+create policy house_notes_select on public.house_notes for select to authenticated
+  using (public.is_member(apartment_id));
+
+drop policy if exists house_notes_insert on public.house_notes;
+create policy house_notes_insert on public.house_notes for insert to authenticated
+  with check (public.is_member(apartment_id) and created_by = (select auth.uid()));
+
+drop policy if exists house_notes_update on public.house_notes;
+create policy house_notes_update on public.house_notes for update to authenticated
+  using (public.is_member(apartment_id) and (created_by = (select auth.uid()) or public.is_owner(apartment_id)))
+  with check (public.is_member(apartment_id));
+
+drop policy if exists house_notes_delete on public.house_notes;
+create policy house_notes_delete on public.house_notes for delete to authenticated
+  using (public.is_member(apartment_id) and (created_by = (select auth.uid()) or public.is_owner(apartment_id)));
+
+grant select, insert, delete on public.house_notes to authenticated;
+-- the author and the household never change after creation
+revoke update on public.house_notes from authenticated;
+grant update (kind, title, body, pinned, expires_on) on public.house_notes to authenticated;
+revoke all on public.house_notes from anon;
+grant all on public.house_notes to service_role;
+
+-- ---------------------------------------------------------------------------
+-- Live updates for the other roomies
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  t text;
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    foreach t in array array['house_notes', 'chore_nudges'] loop
+      if not exists (
+        select 1 from pg_publication_tables
+        where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t
+      ) then
+        execute format('alter publication supabase_realtime add table public.%I', t);
+      end if;
+    end loop;
+  end if;
+end;
+$$;
