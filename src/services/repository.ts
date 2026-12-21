@@ -7,6 +7,9 @@ import type {
   HouseNote,
   Chore,
   ChoreFrequency,
+  Comment,
+  CommentEntity,
+  ReactionEmoji,
   ISODate,
   Invitation,
   InvitationPreview,
@@ -44,6 +47,7 @@ export interface ChoreInput {
   fixed_assignee_id?: UUID | null;
   participant_ids?: UUID[];
   due_on?: ISODate | null;
+  checklist?: string[];
   active?: boolean;
 }
 
@@ -136,6 +140,8 @@ export interface Repository {
   leaveApartment(apartmentId: UUID): Promise<void>;
   removeMember(apartmentId: UUID, userId: UUID): Promise<void>;
   transferOwnership(apartmentId: UUID, userId: UUID): Promise<void>;
+  /** Owner only: make a roomie admin or back to member. */
+  setMemberRole(apartmentId: UUID, userId: UUID, role: 'admin' | 'member'): Promise<void>;
 
   loadSnapshot(apartmentId: UUID): Promise<Snapshot>;
   /** Notify when another device changes this apartment's data. */
@@ -163,6 +169,14 @@ export interface Repository {
   reassignAssignments(changes: { id: UUID; assignee_id: UUID }[]): Promise<void>;
   /** Remind whoever has a pending turn (push). 'already' when someone did it today. */
   nudgeAssignment(assignmentId: UUID): Promise<'sent' | 'already'>;
+  /** Offer my pending turn to anyone (or withdraw the offer). */
+  offerAssignment(assignmentId: UUID, offer: boolean): Promise<void>;
+  /** Take a turn someone offered: it becomes mine. */
+  takeAssignment(assignmentId: UUID): Promise<void>;
+  /** Tick or untick a checklist step of a pending turn; resolves to the steps done. */
+  setChecklistItem(assignmentId: UUID, index: number, done: boolean): Promise<number[]>;
+  /** Attach (or clear) the evidence photo of a turn I completed. */
+  setCompletionPhoto(assignmentId: UUID, path: string | null): Promise<void>;
   /** Tell whoever now covers these turns (push). Best effort: never throws. */
   notifyCover(assignmentIds: UUID[]): Promise<void>;
 
@@ -179,6 +193,12 @@ export interface Repository {
   /** Mark done (now, or `doneAt` for "ya la hice") and close the linked pending turn. */
   completeAdhocTask(id: UUID, doneAt: string | null): Promise<void>;
   deleteAdhocTask(id: UUID): Promise<void>;
+
+  // comments & reactions
+  addComment(apartmentId: UUID, entity: CommentEntity, entityId: UUID, body: string): Promise<Comment>;
+  deleteComment(id: UUID): Promise<void>;
+  /** Add my reaction, or remove it if I had already reacted with that emoji. */
+  toggleReaction(apartmentId: UUID, entity: CommentEntity, entityId: UUID, emoji: ReactionEmoji): Promise<void>;
 
   // house board
   createNote(apartmentId: UUID, input: HouseNoteInput): Promise<HouseNote>;

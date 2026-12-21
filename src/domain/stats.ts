@@ -85,7 +85,7 @@ export interface FavorDebt {
   turns: number;
 }
 
-type FavorTurn = Pick<ChoreAssignment, 'id' | 'assignee_id' | 'status' | 'due_date'>;
+type FavorTurn = Pick<ChoreAssignment, 'id' | 'assignee_id' | 'status' | 'due_date'> & Partial<Pick<ChoreAssignment, 'offered_by'>>;
 type FavorCompletion = Pick<ChoreCompletion, 'assignment_id' | 'completed_by'>;
 
 /**
@@ -97,8 +97,11 @@ export function favorDebts(assignments: readonly FavorTurn[], completions: reado
   const net = new Map<string, number>(); // "a|b" with a < b: positive = b owes a
   for (const c of completions) {
     const a = byId.get(c.assignment_id);
-    if (!a || a.status !== 'done' || a.due_date < from || c.completed_by === a.assignee_id) continue;
-    const [x, y] = c.completed_by < a.assignee_id ? [c.completed_by, a.assignee_id] : [a.assignee_id, c.completed_by];
+    if (!a || a.status !== 'done' || a.due_date < from) continue;
+    // a turn someone offered and another took: whoever offered it was helped
+    const helped = a.offered_by ?? a.assignee_id;
+    if (c.completed_by === helped) continue;
+    const [x, y] = c.completed_by < helped ? [c.completed_by, helped] : [helped, c.completed_by];
     const sign = x === c.completed_by ? 1 : -1;
     net.set(`${x}|${y}`, (net.get(`${x}|${y}`) ?? 0) + sign);
   }
