@@ -88,6 +88,26 @@ test('records an expense end to end and updates balances', async ({ page }) => {
   await expect(page.getByText('Pagos sugeridos para quedar a paz y salvo')).toBeVisible();
 });
 
+test('Finanzas 0.7: splits an expense by parts and exports the month', async ({ page }) => {
+  await enterDemo(page);
+  await enableModule(page, 'Finanzas');
+  await page.goto('/finances?new=1');
+  const dialog = page.getByRole('dialog', { name: 'Nuevo gasto' });
+  await dialog.getByLabel('Descripción').fill('Cena por partes E2E');
+  await dialog.getByLabel('Monto').fill('80.000');
+  await dialog.getByRole('tab', { name: 'Partes' }).click();
+  // 2 + 1 + 1 parts: the first person pays half
+  await dialog.getByLabel(/^Parte de /).first().fill('2');
+  await expect(dialog.getByText('$ 40.000').first()).toBeVisible();
+  await dialog.getByRole('button', { name: 'Guardar' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('Cena por partes E2E')).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'CSV' }).click();
+  expect((await download).suggestedFilename()).toMatch(/^roomiehub-\d{4}-\d{2}\.csv$/);
+  await expectNoHorizontalOverflow(page);
+});
+
 test('Mercado: add an item and tick it, after switching the module on', async ({ page }) => {
   await enterDemo(page);
   await enableModule(page, 'Mercado');
@@ -141,6 +161,8 @@ test('marks a task with an exact time and completes it from home', async ({ page
   await page.getByRole('button', { name: 'Marcar tarea' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'Marcar tarea' });
   await dialog.getByLabel('¿Qué?').fill('Sacar la ropa al sol');
+  // "Ahora" keeps it on today even when the test runs close to midnight ("En 30 min" would be tomorrow)
+  await dialog.getByRole('button', { name: 'Ahora', exact: true }).click();
   await dialog.getByRole('button', { name: 'Marcar tarea' }).click();
   await expect(dialog).toBeHidden();
   const card = page.locator('[data-section="chores"]').filter({ has: page.getByRole('heading', { name: 'Mis tareas de hoy' }) });
