@@ -23,7 +23,7 @@ Quedó para después: **listas que se reacomodan con animación** y **estados va
 
 Publicación programada: la base de datos y la función `notify` se actualizaron antes (no cambian nada para la v0.5). La app quedó construida en Vercel sin activar y la acción de GitHub `scheduled-release` la activa el 25 a las 11:00 UTC (6:00 a. m. en Bogotá), une la rama `feature/convivencia` a `main` y crea el release.
 
-## Hecho en v0.7.0 (lista el 2026-12-21, pendiente de publicar)
+## Hecho en v0.7.0 (lista el 2026-12-21, sale el 2026-12-31 a las 6:00 a. m.)
 
 - **Tareas con hora exacta** («Marcar tarea»), con aviso a la hora y cierre del turno vinculado.
 - **Equidad**: favores, reparto justo de la carga, rachas opcionales y resumen del domingo.

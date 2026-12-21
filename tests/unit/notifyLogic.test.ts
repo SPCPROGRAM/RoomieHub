@@ -72,3 +72,13 @@ describe('convivencia notices (v0.6)', () => {
     expect(buildCoverNotice([], { user_id: 'b', locale: 'es' })).toBeNull();
   });
 });
+
+describe('weekly summary start (0.7 release)', () => {
+  it('stays silent until 2026-12-31 and runs from then on', async () => {
+    const { weeklyStarted, WEEKLY_FROM } = await import('../../supabase/functions/notify/logic');
+    expect(WEEKLY_FROM).toBe('2026-12-31');
+    expect(weeklyStarted('2026-12-27')).toBe(false);
+    expect(weeklyStarted('2026-12-31')).toBe(true);
+    expect(weeklyStarted('2027-01-03')).toBe(true);
+  });
+});

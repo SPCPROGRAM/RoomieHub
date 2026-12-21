@@ -59,6 +59,8 @@ npx supabase functions deploy notify --no-verify-jwt --use-api --project-ref tsm
 
 Hasta entonces el cron recibe `unknown_job` (respuesta 400) y no envía nada. Es a propósito: así, por ejemplo, el resumen semanal de la 0.7 no les llega a quienes aún usan la 0.6.
 
+Otra forma (la usada en la 0.7): desplegar la función antes, con el job nuevo bloqueado hasta la fecha de la versión. El resumen semanal solo se envía desde `WEEKLY_FROM` (2026-12-31, en `supabase/functions/notify/logic.ts`); antes responde `users: 0`.
+
 ## Cambiar horarios
 
 Las horas están en UTC (Colombia = UTC−5). Ejemplo para el resumen a las 6:30 a. m.:

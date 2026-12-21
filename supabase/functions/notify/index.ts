@@ -27,6 +27,8 @@ import {
   planAdhocSlot,
   SLOT_WINDOW_MIN,
   testMessage,
+  WEEKLY_FROM,
+  weeklyStarted,
   type AdhocSlotTask,
   type Locale,
   type Message,
@@ -251,6 +253,7 @@ Deno.serve(async (req) => {
     }
 
     if (body.job === 'weekly') {
+      if (!weeklyStarted(today)) return json({ job: 'weekly', users: 0, from: WEEKLY_FROM });
       const week = mondayOf(today);
       const { data: rows, error } = await admin
         .from('chore_assignments')

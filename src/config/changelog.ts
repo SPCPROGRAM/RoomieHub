@@ -21,7 +21,7 @@ export const CREDITS = {
 export const CHANGELOG: Release[] = [
   {
     version: '0.7.0',
-    date: '2026-12-21',
+    date: '2026-12-31',
     channel: 'beta',
     changes: {
       es: [
