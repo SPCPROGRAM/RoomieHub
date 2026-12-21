@@ -179,6 +179,8 @@ export interface Repository {
   transferOwnership(apartmentId: UUID, userId: UUID): Promise<void>;
   /** Owner only: make a roomie admin or back to member. */
   setMemberRole(apartmentId: UUID, userId: UUID, role: 'admin' | 'member'): Promise<void>;
+  /** Owner or admin: switch Finances / Groceries for the whole apartment (v0.7). */
+  setApartmentModules(apartmentId: UUID, patch: { finances?: boolean; shopping?: boolean }): Promise<void>;
 
   loadSnapshot(apartmentId: UUID): Promise<Snapshot>;
   /** Reload only the parts affected by these changed tables (everything when unsure). */

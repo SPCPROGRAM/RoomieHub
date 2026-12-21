@@ -4,16 +4,20 @@ import i18n from '@/i18n';
 import { AppProviders } from '@/App';
 import { routes } from '@/router/routes';
 import { DemoRepository } from '@/services/demoRepository';
-import { DEMO_USERS } from '@/services/demoSeed';
+import { DEMO_USERS, type DemoDB } from '@/services/demoSeed';
 
 export const [VALENTINA, MATEO, SOFIA] = DEMO_USERS;
 
 /** Render the real app (all providers + routes) on top of a fresh demo repository. */
-export async function renderApp(path = '/', opts: { signedInAs?: string | null; lang?: 'es' | 'en'; setup?: (repo: DemoRepository) => void } = {}) {
+export async function renderApp(path = '/', opts: { signedInAs?: string | null; lang?: 'es' | 'en'; setup?: (repo: DemoRepository) => void; /** Switch Finances and Groceries on in the demo apartment (off by default since v0.7). */ modules?: boolean } = {}) {
   await i18n.changeLanguage(opts.lang ?? 'es');
   localStorage.setItem('rh.mode', 'demo');
   const repo = new DemoRepository(localStorage);
   repo.reset();
+  if (opts.modules) {
+    const apt = (repo as unknown as { db: DemoDB }).db.apartments[0]!;
+    Object.assign(apt, { finances_enabled: true, shopping_enabled: true });
+  }
   opts.setup?.(repo);
   const who = opts.signedInAs === undefined ? VALENTINA.id : opts.signedInAs;
   if (who) repo.signInAs(who);

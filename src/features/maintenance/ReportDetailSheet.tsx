@@ -11,7 +11,6 @@ import { Sheet } from '@/components/ui/Sheet';
 import { formatDate } from '@/domain/dates';
 import type { MaintenanceReport } from '@/domain/types';
 import type { Household } from '@/hooks/useHousehold';
-import { features } from '@/config/features';
 import { useToast } from '@/providers/ToastProvider';
 import { addReportPhotos, MAX_PHOTOS } from './photos';
 import { Photo } from './Photo';
@@ -123,7 +122,7 @@ export function ReportDetailSheet({ h, report, onClose, onEdit }: { h: Household
           {h.mode === 'demo' && <p className="mt-2 text-xs text-subtle">{t('demo.photosNote')}</p>}
         </section>
 
-        {features.finances && (
+        {h.modules.finances && (
         <section>
           <div className="mb-2 flex items-center justify-between">
             <h3 className="text-sm font-semibold">

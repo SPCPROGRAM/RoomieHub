@@ -15,7 +15,6 @@ import { addDays, addMonths, formatDate, monthGrid, startOfMonth, startOfWeek, t
 import type { CalendarEvent, EventKind } from '@/domain/types';
 import { useHousehold, type Household } from '@/hooks/useHousehold';
 import { cn } from '@/lib/cn';
-import { features } from '@/config/features';
 import { itemsByDay, type CalendarItem } from './calendarItems';
 import { EventFormSheet } from './EventFormSheet';
 import { AdhocTaskItem } from '@/features/tasks/AdhocTaskItem';
@@ -112,7 +111,7 @@ export default function CalendarPage() {
           </p>
           <p className="text-xs text-muted">
             {timeLabel(e)}
-            {features.finances && e.amount ? ` · ${h.money(e.amount)}` : ''} · {h.nameOf(e.created_by)}
+            {h.modules.finances && e.amount ? ` · ${h.money(e.amount)}` : ''} · {h.nameOf(e.created_by)}
           </p>
           {e.description && <p className="mt-1 text-xs text-muted">{e.description}</p>}
         </div>
@@ -298,7 +297,7 @@ export default function CalendarPage() {
                 </Button>
               ) : null}
               <div className="flex flex-wrap gap-3 border-t border-line pt-4 text-xs text-muted">
-                {(['event', 'payment', 'reminder', 'maintenance', 'chore'] as const).filter((k) => features.finances || k !== 'payment').map((k) => (
+                {(['event', 'payment', 'reminder', 'maintenance', 'chore'] as const).filter((k) => h.modules.finances || k !== 'payment').map((k) => (
                   <span key={k} className="inline-flex items-center gap-1.5">
                     <span className={cn('h-2 w-2 rounded-full', KIND_DOT[k])} aria-hidden />
                     {t(`calendar.kinds.${k}`)}

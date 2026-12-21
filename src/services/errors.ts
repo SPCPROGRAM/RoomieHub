@@ -18,6 +18,7 @@ export class OfflineError extends AppError {
 
 const KNOWN_CODES = [
   'invitation_not_found',
+  'module_off',
   'invitation_invalid',
   'apartment_full',
   'owner_must_transfer',

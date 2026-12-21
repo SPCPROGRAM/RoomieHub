@@ -98,6 +98,9 @@ export function createDemoDB(now: Date = new Date()): DemoDB {
         currency: 'COP',
         timezone: 'America/Bogota',
         max_members: 3,
+        // the demo starts like a new apartment: optional modules off (Ajustes → Módulos)
+        finances_enabled: false,
+        shopping_enabled: false,
         created_by: v,
         created_at: created,
         updated_at: created,

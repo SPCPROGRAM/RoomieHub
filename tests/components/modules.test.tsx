@@ -1,15 +1,13 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-// Runs with both money modules ON regardless of src/config/features.ts (see navigation.test for OFF).
-vi.mock('@/config/features', () => ({ features: { finances: true, shopping: true } }));
 import { renderApp } from '../helpers/renderApp';
 
 describe('finances', () => {
   it('validates and records an expense split between the three roomies', async () => {
     const user = userEvent.setup();
-    const { repo } = await renderApp('/finances');
+    const { repo } = await renderApp('/finances', { modules: true });
     await screen.findByRole('heading', { level: 1, name: 'Finanzas' });
     await user.click(screen.getByRole('button', { name: 'Nuevo gasto' }));
     const dialog = await screen.findByRole('dialog', { name: 'Nuevo gasto' });
@@ -37,7 +35,7 @@ describe('finances', () => {
 
   it('requires at least one participant', async () => {
     const user = userEvent.setup();
-    await renderApp('/finances');
+    await renderApp('/finances', { modules: true });
     await screen.findByRole('heading', { level: 1, name: 'Finanzas' });
     await user.click(screen.getByRole('button', { name: 'Nuevo gasto' }));
     const dialog = await screen.findByRole('dialog', { name: 'Nuevo gasto' });
@@ -79,7 +77,7 @@ describe('chores', () => {
 describe('shopping', () => {
   it('quick-adds an item and marks it as purchased', async () => {
     const user = userEvent.setup();
-    await renderApp('/shopping');
+    await renderApp('/shopping', { modules: true });
     await screen.findByRole('heading', { level: 1, name: 'Lista de mercado' });
     await user.type(screen.getByLabelText('Agregar rápido…'), 'Aguacates{Enter}');
     expect(await screen.findByText('Aguacates')).toBeInTheDocument();

@@ -4,6 +4,7 @@ import { formatMoney } from '@/domain/money';
 import type { CategoryScope, Member, Snapshot, UUID } from '@/domain/types';
 import { useApartment } from '@/providers/ApartmentProvider';
 import { useAuth } from '@/providers/AuthProvider';
+import { useModules } from './useModules';
 import { usePreferences } from '@/providers/PreferencesProvider';
 
 /**
@@ -12,6 +13,7 @@ import { usePreferences } from '@/providers/PreferencesProvider';
  */
 export function useHousehold() {
   const { snapshot, run, mark, pending, online, fromCache } = useApartment();
+  const modules = useModules();
   const { user, mode } = useAuth();
   const { intl } = usePreferences();
   const { t } = useTranslation();
@@ -56,6 +58,8 @@ export function useHousehold() {
     /** Owner or admin: moderates the board, tasks, comments and absences (v0.7). */
     isAdmin: me?.role === 'owner' || me?.role === 'admin',
     mode,
+    /** Finances / Groceries switched on in this apartment (v0.7, Ajustes → Módulos). */
+    modules,
     online,
     fromCache,
     /** Writes are possible (online, or demo mode which is local). */

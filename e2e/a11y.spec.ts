@@ -24,13 +24,25 @@ async function enterDemo(page: Page) {
 }
 
 // nine screens with a full scan each: more than the default 30 s when the machine is busy
-test.describe.configure({ timeout: 120_000 });
+test.describe.configure({ timeout: 180_000 });
 
 for (const scheme of ['light', 'dark'] as const) {
   test(`main screens pass axe (${scheme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
     await enterDemo(page);
     for (const path of SCREENS) {
+      await page.goto(path);
+      await expect(page.locator('main')).toBeVisible();
+      await scan(page, `${path} (${scheme})`);
+    }
+    // optional modules (v0.7): switched on from Ajustes → Módulos, then scanned too
+    await page.goto('/settings');
+    for (const name of ['Finanzas', 'Mercado']) {
+      await page.getByRole('switch', { name: new RegExp(name) }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Activar' }).click();
+      await expect(page.getByRole('switch', { name: new RegExp(name) })).toHaveAttribute('aria-checked', 'true');
+    }
+    for (const path of ['/finances', '/shopping']) {
       await page.goto(path);
       await expect(page.locator('main')).toBeVisible();
       await scan(page, `${path} (${scheme})`);

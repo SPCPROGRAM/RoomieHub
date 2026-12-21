@@ -35,6 +35,8 @@ describe('schema & onboarding', () => {
   it('creates an apartment with owner membership, rotation settings and default categories', async () => {
     const [row] = await t.as<{ id: string }>(A, `select public.create_apartment('Apto 301') as id`);
     apt = row!.id;
+    // v0.7: new apartments start with Finances / Groceries off; these tests use them
+    await t.as(A, 'select public.set_apartment_modules($1, true, true)', [apt]);
     const [other] = await t.as<{ id: string }>(D, `select public.create_apartment('Otro apto') as id`);
     otherApt = other!.id;
 
