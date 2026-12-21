@@ -7,7 +7,8 @@ import { Alert } from '@/components/ui/Feedback';
 import { Toggle } from '@/components/ui/Field';
 import { env } from '@/config/env';
 import type { Household } from '@/hooks/useHousehold';
-import { currentPushSubscription, pushSupported, subscribeToPush, unsubscribeFromPush } from '@/lib/push';
+import { currentPushSubscription, pushSupported, unsubscribeFromPush } from '@/lib/push';
+import { enablePush, pushAvailable } from './pushActions';
 import { useAuth } from '@/providers/AuthProvider';
 import { useToast } from '@/providers/ToastProvider';
 
@@ -20,7 +21,7 @@ export function NotificationsCard({ h }: { h: Household }) {
   const [device, setDevice] = useState<DeviceState>('checking');
   const [busy, setBusy] = useState(false);
 
-  const available = h.mode === 'supabase' && Boolean(env.vapidPublicKey) && pushSupported();
+  const available = pushAvailable(h.mode);
 
   useEffect(() => {
     if (!available) return setDevice('off');
@@ -31,11 +32,7 @@ export function NotificationsCard({ h }: { h: Household }) {
 
   const enable = async () => {
     setBusy(true);
-    const r = await h.run(async (repo) => {
-      const keys = await subscribeToPush(env.vapidPublicKey);
-      await repo.savePushSubscription({ ...keys, userAgent: navigator.userAgent });
-      return repo.sendTestNotification();
-    });
+    const r = await enablePush(h);
     if (r.ok) {
       setDevice('on');
       toast.success(t('settings.notifications.enabledToast'));

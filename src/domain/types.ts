@@ -25,6 +25,9 @@ export interface Profile {
   notify_cover?: boolean;
   notify_adhoc?: boolean;
   notify_weekly?: boolean;
+  /** Quick guide (v0.7): when it was finished or skipped, and which version (0 = used RoomieHub before it). */
+  onboarding_completed_at?: ISODateTime | null;
+  onboarding_version?: number | null;
   created_at: ISODateTime;
   updated_at: ISODateTime;
 }

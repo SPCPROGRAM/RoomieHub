@@ -71,6 +71,7 @@ function AdhocLayerInner() {
         <button
           type="button"
           data-section="chores"
+          data-tour="mark"
           onClick={() =>
             setParams((p) => {
               p.set('mark', '1');

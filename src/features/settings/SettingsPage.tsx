@@ -19,6 +19,7 @@ import { useHousehold } from '@/hooks/useHousehold';
 import { useApartment } from '@/providers/ApartmentProvider';
 import { useAuth } from '@/providers/AuthProvider';
 import { CategoriesCard, ColorPicker } from './CategoriesCard';
+import { HelpCard } from './HelpCard';
 import { InvitesCard } from './InvitesCard';
 import { NotificationsCard } from './NotificationsCard';
 
@@ -307,6 +308,7 @@ export default function SettingsPage() {
           <ApartmentCard />
           <CategoriesCard h={h} />
           <AccountCard />
+          <HelpCard />
           <Link to="/about" className="block">
             <Card className="flex items-center gap-3 p-4 transition-colors hover:border-brand-300">
               <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
