@@ -67,3 +67,25 @@ describe('adhoc slot job', () => {
     expect(buildAdhocNotice({ kind: 'reminder', task: task({}) }, { user_id: 'ana', locale: 'en' }).title).toBe('Done yet?');
   });
 });
+
+describe('weekly summary push', () => {
+  it('sums my turns, the house and who covered mine; silent for empty households', async () => {
+    const { buildWeeklySummaries, mondayOf } = await import('../../supabase/functions/notify/logic');
+    expect(mondayOf('2026-12-27')).toBe('2026-12-21'); // Sunday
+    expect(mondayOf('2026-12-21')).toBe('2026-12-21');
+    const turns = [
+      { apartment_id: 'h1', assignee_id: 'ana', status: 'done', completed_by: 'ana' },
+      { apartment_id: 'h1', assignee_id: 'ana', status: 'done', completed_by: 'beto' },
+      { apartment_id: 'h1', assignee_id: 'ana', status: 'pending', completed_by: null },
+      { apartment_id: 'h1', assignee_id: 'beto', status: 'done', completed_by: 'beto' },
+    ];
+    const members = [
+      { apartment_id: 'h1', user_id: 'ana' },
+      { apartment_id: 'h1', user_id: 'beto' },
+      { apartment_id: 'h2', user_id: 'dani' },
+    ];
+    const m = buildWeeklySummaries(turns, members, [{ user_id: 'ana', locale: 'es' }, { user_id: 'dani', locale: 'es' }], new Map([['beto', 'Beto (demo)']]));
+    expect(m.get('ana')).toEqual({ title: 'Tu semana en casa', body: 'Hiciste 2 de 3 turnos · la casa 3/4. Te ayudaron: Beto (1).', url: '/stats', tag: 'weekly' });
+    expect(m.has('dani')).toBe(false);
+  });
+});

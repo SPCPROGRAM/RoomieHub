@@ -159,7 +159,7 @@ export function testMessage(locale: Locale): Message {
 }
 
 /** Key stored in notification_deliveries so each notice is sent at most once per person. */
-export function dedupeKey(job: 'daily' | 'due' | 'damage' | 'nudge' | 'cover' | 'adhoc' | 'adhoc-remind', ref: string): string {
+export function dedupeKey(job: 'daily' | 'due' | 'damage' | 'nudge' | 'cover' | 'adhoc' | 'adhoc-remind' | 'weekly', ref: string): string {
   return `${job}:${ref}`;
 }
 
@@ -240,4 +240,55 @@ export function buildAdhocNotice(send: Pick<AdhocSend, 'kind' | 'task'>, recipie
       { action: 'snooze', title: es ? 'Posponer 30 min' : 'Snooze 30 min' },
     ],
   };
+}
+
+// ---------------------------------------------------------------- Sunday summary
+/** Monday of the week of a calendar date. */
+export function mondayOf(date: string): string {
+  const wd = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return addDays(date, wd === 0 ? -6 : 1 - wd);
+}
+
+export interface WeekTurn {
+  apartment_id: string;
+  assignee_id: string;
+  status: string; // pending | done (skipped ones are left out by the caller)
+  completed_by: string | null;
+}
+
+/**
+ * Sunday 18:00: "your week" per person — your turns, the household's and who covered yours.
+ * Households with no turns this week get nothing (silence is the default).
+ */
+export function buildWeeklySummaries(
+  turns: WeekTurn[],
+  members: { apartment_id: string; user_id: string }[],
+  recipients: Recipient[],
+  names: Map<string, string>,
+): Map<string, Message> {
+  const result = new Map<string, Message>();
+  for (const r of recipients) {
+    const apts = new Set(members.filter((m) => m.user_id === r.user_id).map((m) => m.apartment_id));
+    const house = turns.filter((t) => apts.has(t.apartment_id));
+    if (house.length === 0) continue;
+    const mine = house.filter((t) => t.assignee_id === r.user_id);
+    const myDone = mine.filter((t) => t.status === 'done').length;
+    const houseDone = house.filter((t) => t.status === 'done').length;
+    const helpers = new Map<string, number>();
+    for (const t of mine) if (t.status === 'done' && t.completed_by && t.completed_by !== r.user_id) helpers.set(t.completed_by, (helpers.get(t.completed_by) ?? 0) + 1);
+    const es = r.locale !== 'en';
+    const helped = [...helpers].map(([id, n]) => `${(names.get(id) ?? 'RoomieHub').replace(/\s*\(.*\)$/, '')} (${n})`).join(', ');
+    const parts = [
+      mine.length
+        ? es
+          ? `Hiciste ${myDone} de ${mine.length} turnos · la casa ${houseDone}/${house.length}.`
+          : `You did ${myDone} of ${mine.length} turns · the house ${houseDone}/${house.length}.`
+        : es
+          ? `La casa hizo ${houseDone} de ${house.length} turnos.`
+          : `The house did ${houseDone} of ${house.length} turns.`,
+    ];
+    if (helped) parts.push(es ? `Te ayudaron: ${helped}.` : `Helped you: ${helped}.`);
+    result.set(r.user_id, { title: es ? 'Tu semana en casa' : 'Your week at home', body: parts.join(' '), url: '/stats', tag: 'weekly' });
+  }
+  return result;
 }
