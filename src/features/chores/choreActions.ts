@@ -115,7 +115,7 @@ export async function toggleAssignment(h: Household, a: ChoreAssignment, t: (key
     a.week_start === week &&
     !h.snap.assignments.some((x) => x.id !== a.id && x.assignee_id === h.userId && x.week_start === week && x.status === 'pending' && h.snap.chores.some((c) => c.id === x.chore_id && c.archived_at === null));
   if (!done) haptic('success');
-  const result = await h.run((repo) => (done ? repo.uncompleteAssignment(a.id) : repo.completeAssignment(h.snap.apartment.id, a.id, null)), {
+  const result = await h.mark(done ? { kind: 'uncompleteAssignment', assignmentId: a.id } : { kind: 'completeAssignment', assignmentId: a.id }, {
     success: done ? undefined : lastOfMyWeek ? t('chores.weekCleared') : t('chores.completed'),
   });
   if (result.ok && lastOfMyWeek) celebrate();

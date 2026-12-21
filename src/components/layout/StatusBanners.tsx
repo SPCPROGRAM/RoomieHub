@@ -12,7 +12,7 @@ import { Button } from '../ui/Button';
 export function OfflineBanner() {
   const { t } = useTranslation();
   const { intl } = usePreferences();
-  const { online, fromCache, revalidating, snapshot } = useApartment();
+  const { online, fromCache, revalidating, snapshot, pending } = useApartment();
   const { mode } = useAuth();
   // the saved copy shown for a moment at start-up while online is not "offline"
   if (mode === 'demo' || (online && (!fromCache || revalidating))) return null;
@@ -22,6 +22,7 @@ export function OfflineBanner() {
       <span className="min-w-0 flex-1">
         {t('offline.banner')}
         {snapshot && <span className="ml-1 opacity-75">{t('offline.lastSync', { when: formatRelative(snapshot.fetchedAt, intl) })}</span>}
+        {pending > 0 && <span className="ml-1 font-semibold">{t('offline.pending', { count: pending })}</span>}
       </span>
     </div>
   );

@@ -73,7 +73,7 @@ export function TaskDetailSheet({ h, task, onClose }: { h: Household; task: Adho
             </Button>
           )}
           {open && (
-            <Button icon={<Check className="h-4 w-4" />} variant={available ? 'secondary' : 'primary'} disabled={!h.canWrite} onClick={() => void act(() => completeTask(h, task, t))()}>
+            <Button icon={<Check className="h-4 w-4" />} variant={available ? 'secondary' : 'primary'} onClick={() => void act(() => completeTask(h, task, t))()}>
               {t('tasks.actions.done')}
             </Button>
           )}

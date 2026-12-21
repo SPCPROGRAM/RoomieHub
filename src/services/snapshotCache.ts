@@ -98,7 +98,9 @@ export function createSnapshotCache(store: KeyValueStore, legacy: KeyValueStore 
 }
 
 const hasIdb = typeof indexedDB !== 'undefined';
-const cache = createSnapshotCache(hasIdb ? idbStore() : localStore, hasIdb ? localStore : null);
+/** This device's store (IndexedDB, or localStorage where it is missing). Also used by the offline queue. */
+export const deviceStore: KeyValueStore = hasIdb ? idbStore() : localStore;
+const cache = createSnapshotCache(deviceStore, hasIdb ? localStore : null);
 
 export const saveSnapshot = cache.save;
 export const loadSnapshot = cache.load;
@@ -107,4 +109,6 @@ export const loadSnapshot = cache.load;
 export function clearSnapshots() {
   void cache.clear();
   void localStore.clear('rh.draft.');
+  // actions saved offline belong to whoever was signed in on this phone
+  void deviceStore.clear('rh.queue.').catch(() => undefined);
 }

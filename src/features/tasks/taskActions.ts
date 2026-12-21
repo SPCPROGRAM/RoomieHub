@@ -7,14 +7,10 @@ import type { Household } from '@/hooks/useHousehold';
 // links (?task=<id>&action=done|snooze), so every entry point behaves the same.
 
 export function completeTask(h: Household, task: AdhocTask, t: TFunction) {
-  return h.run((repo) => repo.completeAdhocTask(task.id, null), {
-    success: () => {
-      const preview = { ...task, status: 'done' as const, done_by: h.userId };
-      if (!isFavor(preview, h.snap.assignments)) return t('tasks.completed');
-      const turn = h.snap.assignments.find((a) => a.id === task.linked_assignment_id);
-      return t('tasks.completedFavor', { name: h.fullNameOf(turn?.assignee_id).replace(/\s*\(.*\)$/, '') });
-    },
-  });
+  const preview = { ...task, status: 'done' as const, done_by: h.userId };
+  const turn = h.snap.assignments.find((a) => a.id === task.linked_assignment_id);
+  const success = isFavor(preview, h.snap.assignments) ? t('tasks.completedFavor', { name: h.fullNameOf(turn?.assignee_id).replace(/\s*\(.*\)$/, '') }) : t('tasks.completed');
+  return h.mark({ kind: 'completeAdhoc', taskId: task.id }, { success });
 }
 
 export function snoozeTask(h: Household, task: AdhocTask, t: TFunction) {

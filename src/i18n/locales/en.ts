@@ -100,9 +100,16 @@ const en: Shape<typeof es> = {
   theme: { light: 'Light', dark: 'Dark', system: 'System', label: 'Theme' },
   language: { label: 'Language', es: 'Español', en: 'English' },
   offline: {
-    banner: "You're offline. You're seeing the last synced data; changes are disabled.",
+    banner: "You're offline. You're seeing the last synced data; you can still mark tasks and tick the shopping list, and they'll be sent when you're back online.",
     lastSync: 'Last synced: {{when}}',
     blocked: 'You need a connection to save changes.',
+    queued: "Saved on this phone. It'll be sent when you're back online.",
+    pending_one: '{{count}} change waiting to be sent.',
+    pending_other: '{{count}} changes waiting to be sent.',
+    synced_one: 'Sent {{count}} change you made offline.',
+    synced_other: 'Sent {{count}} changes you made offline.',
+    dropped_one: "{{count}} change no longer applied (someone did it first or it's gone).",
+    dropped_other: "{{count}} changes no longer applied (someone did them first or they're gone).",
   },
   pwa: {
     updateAvailable: 'A new version of RoomieHub is available.',
