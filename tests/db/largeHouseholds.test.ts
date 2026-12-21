@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createTestDb, type TestDb } from './harness';
 
@@ -144,5 +145,15 @@ describe('comments and reactions (v0.7)', () => {
     ]);
     const [p] = await t.admin<{ c: boolean; r: boolean }>(`select has_table_privilege('anon', 'public.comments', 'select') as c, has_table_privilege('anon', 'public.reactions', 'select') as r`);
     expect(p).toEqual({ c: false, r: false });
+  });
+});
+
+describe('performance indexes (v0.7)', () => {
+  it('exist and the migration can run again', async () => {
+    const names = ['chore_assignments_due_pending_idx', 'chore_assignments_week_all_idx', 'chore_assignments_chore_idx', 'adhoc_tasks_linked_idx', 'adhoc_tasks_chore_idx', 'reactions_apartment_created_idx', 'shopping_items_apartment_created_idx'];
+    const rows = await t.admin<{ indexname: string }>(`select indexname from pg_indexes where schemaname = 'public' and indexname = any($1::text[]) order by 1`, [names]);
+    expect(rows.map((r) => r.indexname)).toEqual([...names].sort());
+    const sql = readFileSync('supabase/migrations/20261227000004_performance_indexes.sql', 'utf8');
+    await t.db.exec(sql);
   });
 });
