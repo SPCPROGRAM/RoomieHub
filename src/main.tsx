@@ -5,6 +5,9 @@ import { i18nReady } from './i18n';
 import './index.css';
 import { AppProviders } from './App';
 import { routes } from './router/routes';
+import { installGlobalErrorLog } from './lib/errorLog';
+
+installGlobalErrorLog();
 
 const router = createBrowserRouter(routes);
 

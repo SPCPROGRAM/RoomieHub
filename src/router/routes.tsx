@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, type RouteObject } from 'react-router';
 import { features } from '@/config/features';
 import { AppShell } from '@/components/layout/AppShell';
+import { ErrorBoundary } from '@/components/feedback/ErrorBoundary';
 import { NotFoundPage } from '@/features/misc/NotFoundPage';
 import { FullScreenLoader, RequireApartment, RequireAuth, RequireGuest } from './guards';
 
@@ -15,7 +16,11 @@ const ResetPasswordPage = named(() => import('@/features/auth/ResetPasswordPage'
 const JoinPage = named(() => import('@/features/onboarding/JoinPage'), 'JoinPage');
 const OnboardingPage = named(() => import('@/features/onboarding/OnboardingPage'), 'OnboardingPage');
 
-const page = (node: ReactNode) => <Suspense fallback={<FullScreenLoader />}>{node}</Suspense>;
+const page = (node: ReactNode) => (
+  <ErrorBoundary>
+    <Suspense fallback={<FullScreenLoader />}>{node}</Suspense>
+  </ErrorBoundary>
+);
 
 // Feature pages are code-split so the first load on a phone stays light.
 const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage'));

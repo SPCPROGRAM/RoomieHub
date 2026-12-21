@@ -1,4 +1,5 @@
 import { Suspense, useState } from 'react';
+import { ErrorBoundary } from '@/components/feedback/ErrorBoundary';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { Building2, ChevronsUpDown, LogOut, MoreHorizontal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -230,9 +231,11 @@ export function AppShell() {
         <main data-section={section} className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8">
           {/* keyed by path: every screen change replays a short slide-in */}
           <div key={location.pathname} className="animate-page">
-            <Suspense fallback={<PageSkeleton />}>
-              <Outlet />
-            </Suspense>
+            <ErrorBoundary>
+              <Suspense fallback={<PageSkeleton />}>
+                <Outlet />
+              </Suspense>
+            </ErrorBoundary>
           </div>
         </main>
       </div>
