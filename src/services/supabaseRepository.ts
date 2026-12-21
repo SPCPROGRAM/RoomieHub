@@ -27,6 +27,7 @@ import type {
   RecurringExpense,
   Settlement,
   ShoppingItem,
+  ShoppingTemplate,
   Snapshot,
   UUID,
 } from '@/domain/types';
@@ -34,6 +35,13 @@ import { getSupabase } from '@/lib/supabase';
 import { partsForTables, type PartKey, type RecurringInput, type Repository, type SessionUser } from './repository';
 
 const PAGE = 1000;
+
+/** A server still on 0.6 has no owner column: send it only when there is an owner. */
+function withoutEmptyOwner<T extends { owner_id?: UUID | null }>(input: T): T {
+  if (input.owner_id) return input;
+  const { owner_id: _drop, ...rest } = input;
+  return rest as T;
+}
 const PHOTO_BUCKET = 'maintenance-photos';
 const REALTIME_TABLES = [
   'apartment_members',
@@ -45,6 +53,7 @@ const REALTIME_TABLES = [
   'recurring_expenses',
   'calendar_events',
   'shopping_items',
+  'shopping_templates',
   'maintenance_reports',
   'member_absences',
   'chore_nudges',
@@ -249,6 +258,7 @@ export class SupabaseRepository implements Repository {
           amount: Number(r.amount),
           weights: Array.isArray(r.weights) ? (r.weights as unknown[]).map(Number) : null,
         })) as unknown as RecurringExpense[],
+      shoppingTemplates: () => tolerant<ShoppingTemplate>(byApt('shopping_templates').order('name')),
       reports: async () => (await byApt('maintenance_reports').order('created_at', { ascending: false }).then(check)) as unknown as MaintenanceReport[],
       activity: async () => (await byApt('activity_logs').order('created_at', { ascending: false }).limit(300).then(check)) as unknown as ActivityLog[],
       // recent and future absences only
@@ -530,10 +540,38 @@ export class SupabaseRepository implements Repository {
 
   // ---------------------------------------------------------------- shopping
   async createShoppingItem(apartmentId: UUID, input: Parameters<Repository['createShoppingItem']>[1]) {
-    check(await this.sb.from('shopping_items').insert({ apartment_id: apartmentId, ...input }));
+    check(await this.sb.from('shopping_items').insert({ apartment_id: apartmentId, ...withoutEmptyOwner(input) }));
+  }
+  async createShoppingItems(apartmentId: UUID, inputs: Parameters<Repository['createShoppingItems']>[1]) {
+    if (inputs.length === 0) return;
+    check(await this.sb.from('shopping_items').insert(inputs.map((i) => ({ apartment_id: apartmentId, ...withoutEmptyOwner(i) }))));
   }
   async updateShoppingItem(id: UUID, input: Parameters<Repository['updateShoppingItem']>[1]) {
     check(await this.sb.from('shopping_items').update(input).eq('id', id));
+  }
+  async shoppingToExpense(apartmentId: UUID, input: Parameters<Repository['shoppingToExpense']>[1]) {
+    return String(
+      check(
+        await this.sb.rpc('shopping_to_expense', {
+          p_apartment: apartmentId,
+          p_items: input.items,
+          p_description: input.description,
+          p_amount: input.amount,
+          p_paid_by: input.paid_by,
+          p_users: input.participants,
+          p_category: input.category_id,
+        }),
+      ),
+    );
+  }
+  async createShoppingTemplate(apartmentId: UUID, input: Parameters<Repository['createShoppingTemplate']>[1]) {
+    check(await this.sb.from('shopping_templates').insert({ apartment_id: apartmentId, ...input }));
+  }
+  async updateShoppingTemplate(id: UUID, patch: Parameters<Repository['updateShoppingTemplate']>[1]) {
+    check(await this.sb.from('shopping_templates').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id));
+  }
+  async deleteShoppingTemplate(id: UUID) {
+    check(await this.sb.from('shopping_templates').delete().eq('id', id));
   }
   async setPurchased(item: { id: UUID }, purchased: boolean, userId: UUID) {
     const patch = purchased

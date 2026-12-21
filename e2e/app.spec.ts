@@ -123,6 +123,29 @@ test('Mercado: add an item and tick it, after switching the module on', async ({
   await expect(page.getByRole('listitem').filter({ hasText: 'Café E2E' }).getByRole('button', { name: 'Devolver a la lista' })).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('Mercado 0.7: a whole line at once, store mode, and the purchase becomes an expense', async ({ page }) => {
+  await enterDemo(page);
+  await enableModule(page, 'Mercado');
+  await enableModule(page, 'Finanzas');
+  await page.goto('/shopping');
+  await page.getByLabel(/^Agregar rápido/).fill('yuca x2, panela E2E');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Panela E2E')).toBeVisible();
+  await page.getByRole('button', { name: 'Estoy en la tienda' }).click();
+  const store = page.getByRole('region', { name: 'Modo tienda' });
+  await store.getByRole('button', { name: /Panela E2E/ }).click();
+  await expect(store.getByRole('button', { name: /Panela E2E/ })).toHaveAttribute('aria-pressed', 'true');
+  await expectNoHorizontalOverflow(page);
+  await store.getByRole('button', { name: 'Salir' }).click();
+  await page.getByRole('tab', { name: /Historial de compras/ }).click();
+  await page.getByRole('button', { name: 'Convertir compras en gasto' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Convertir compras en gasto' });
+  await dialog.getByLabel('Cuánto pagaste').fill('12.000');
+  await dialog.getByRole('button', { name: 'Crear gasto' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('En un gasto').first()).toBeVisible();
+});
+
 test('keeps demo data after a reload (persisted locally)', async ({ page }) => {
   await enterDemo(page);
   await page.goto('/chores?new=1');

@@ -35,6 +35,12 @@ const KNOWN_CODES = [
   'not_pending',
   'invalid_time',
   'forbidden',
+  // v0.7 finances and groceries
+  'split_sum_mismatch',
+  'invalid_split',
+  'already_converted',
+  'invalid_link',
+  'invalid_items',
 ] as const;
 
 /** Map Supabase / Postgres / network errors to a stable i18n code. */

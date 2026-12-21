@@ -29,6 +29,7 @@ import type {
   RotationSettings,
   Settlement,
   ShoppingItem,
+  ShoppingTemplate,
 } from '@/domain/types';
 import { newId } from '@/lib/id';
 
@@ -60,6 +61,8 @@ export interface DemoDB {
   absences?: MemberAbsence[];
   /** Recurring expenses (v0.7). */
   recurring?: RecurringExpense[];
+  /** Saved shopping lists (v0.7). */
+  shoppingTemplates?: ShoppingTemplate[];
   /** Added in v0.6 too. */
   nudges?: ChoreNudge[];
   notes?: HouseNote[];

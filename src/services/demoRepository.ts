@@ -3,7 +3,7 @@
  * It reproduces the server rules (equal split, completion sync, activity log, invitations)
  * so the whole app can be explored without a Supabase project. Nothing here is sent anywhere.
  */
-import { addDays, dateInZone, startOfWeek, todayISO } from '@/domain/dates';
+import { addDays, dateInZone, DEFAULT_TIMEZONE, startOfWeek, todayISO } from '@/domain/dates';
 import { occurrenceOn, splitWeighted, type SplitEntry } from '@/domain/money';
 import type { ActivityLog, AdhocTask, Apartment, Category, SplitMode, Comment, CommentEntity, HouseNote, Invitation, Member, MemberAbsence, PaletteColor, ReactionEmoji, Snapshot, UUID } from '@/domain/types';
 import { REACTION_EMOJIS } from '@/domain/types';
@@ -395,6 +395,7 @@ export class DemoRepository implements Repository {
       nudges: of(this.db.nudges ?? []),
       adhoc: of(this.db.adhoc ?? []).sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at)),
       recurring: of(this.db.recurring ?? []).sort((a, b) => a.next_on.localeCompare(b.next_on)),
+      shoppingTemplates: of(this.db.shoppingTemplates ?? []).sort((a, b) => a.name.localeCompare(b.name)),
       comments: of(this.db.comments ?? []).sort((a, b) => a.created_at.localeCompare(b.created_at)),
       reactions: of(this.db.reactions ?? []),
       notes: of(this.db.notes ?? []).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.created_at.localeCompare(a.created_at)),
@@ -620,6 +621,8 @@ export class DemoRepository implements Repository {
     this.requireModule(e.apartment_id, 'finances');
     this.db.expenses = this.db.expenses.filter((x) => x.id !== id);
     this.db.shares = this.db.shares.filter((s) => s.expense_id !== id);
+    // the purchases it came from can become an expense again (FK on delete set null)
+    for (const it of this.db.shopping) if (it.expense_id === id) it.expense_id = null;
     this.log(e.apartment_id, 'expense', id, 'deleted', e.description);
     this.commit();
   }
@@ -798,6 +801,56 @@ export class DemoRepository implements Repository {
     this.requireModule(it.apartment_id, 'shopping');
     this.db.shopping = this.db.shopping.filter((x) => x.id !== id);
     this.log(it.apartment_id, 'shopping_item', id, 'deleted', it.name);
+    this.commit();
+  }
+
+  async createShoppingItems(apartmentId: UUID, inputs: Parameters<Repository['createShoppingItems']>[1]) {
+    for (const input of inputs) await this.createShoppingItem(apartmentId, input);
+  }
+  async shoppingToExpense(apartmentId: UUID, input: Parameters<Repository['shoppingToExpense']>[1]) {
+    this.requireMember(apartmentId);
+    this.requireModule(apartmentId, 'shopping');
+    this.requireModule(apartmentId, 'finances');
+    const ids = [...new Set(input.items)];
+    if (ids.length === 0 || ids.length > 200) throw new AppError('invalid_items');
+    const items = this.db.shopping.filter((i) => i.apartment_id === apartmentId && ids.includes(i.id) && i.status === 'purchased' && !i.expense_id);
+    if (items.length !== ids.length) throw new AppError('already_converted');
+    const tz = this.db.apartments.find((a) => a.id === apartmentId)?.timezone ?? DEFAULT_TIMEZONE;
+    const id = await this.createExpense(apartmentId, {
+      description: input.description,
+      amount: input.amount,
+      paid_by: input.paid_by,
+      spent_on: dateInZone(new Date(), tz),
+      category_id: input.category_id,
+      notes: null,
+      maintenance_report_id: null,
+      participants: input.participants,
+    });
+    for (const it of items) it.expense_id = id;
+    this.commit();
+    return id;
+  }
+  async createShoppingTemplate(apartmentId: UUID, input: Parameters<Repository['createShoppingTemplate']>[1]) {
+    this.requireMember(apartmentId);
+    this.requireModule(apartmentId, 'shopping');
+    if (!input.name.trim() || input.items.length > 100) throw new AppError('constraint');
+    const ts = nowIso();
+    (this.db.shoppingTemplates ??= []).push({ id: newId(), apartment_id: apartmentId, name: input.name.trim(), items: input.items, created_by: this.uid(), created_at: ts, updated_at: ts });
+    this.commit();
+  }
+  async updateShoppingTemplate(id: UUID, patch: Parameters<Repository['updateShoppingTemplate']>[1]) {
+    const tpl = this.find(this.db.shoppingTemplates ?? [], id);
+    this.requireMember(tpl.apartment_id);
+    this.requireModule(tpl.apartment_id, 'shopping');
+    if ((patch.name !== undefined && !patch.name.trim()) || (patch.items && patch.items.length > 100)) throw new AppError('constraint');
+    Object.assign(tpl, patch, { updated_at: nowIso() });
+    this.commit();
+  }
+  async deleteShoppingTemplate(id: UUID) {
+    const tpl = this.find(this.db.shoppingTemplates ?? [], id);
+    this.requireMember(tpl.apartment_id);
+    this.requireModule(tpl.apartment_id, 'shopping');
+    this.db.shoppingTemplates = (this.db.shoppingTemplates ?? []).filter((x) => x.id !== id);
     this.commit();
   }
 

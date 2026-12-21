@@ -79,7 +79,7 @@ describe('shopping', () => {
     const user = userEvent.setup();
     await renderApp('/shopping', { modules: true });
     await screen.findByRole('heading', { level: 1, name: 'Lista de mercado' });
-    await user.type(screen.getByLabelText('Agregar rápido…'), 'Aguacates{Enter}');
+    await user.type(screen.getByLabelText(/^Agregar rápido/), 'Aguacates{Enter}');
     expect(await screen.findByText('Aguacates')).toBeInTheDocument();
     const row = screen.getByText('Aguacates').closest('li')!;
     await user.click(within(row).getByRole('button', { name: 'Marcar como comprado' }));

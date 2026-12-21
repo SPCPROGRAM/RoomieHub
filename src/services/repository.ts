@@ -25,6 +25,7 @@ import type {
   ReportStatus,
   RotationSettings,
   ShoppingItem,
+  ShoppingTemplate,
   Snapshot,
   UUID,
 } from '@/domain/types';
@@ -47,6 +48,7 @@ export const TABLE_PARTS: Readonly<Record<string, readonly PartKey[]>> = {
   recurring_expenses: ['recurring'],
   calendar_events: ['events'],
   shopping_items: ['shopping'],
+  shopping_templates: ['shoppingTemplates'],
   maintenance_reports: ['reports'],
   member_absences: ['absences'],
   chore_nudges: ['nudges'],
@@ -136,7 +138,21 @@ export interface ShoppingInput {
   assigned_to: UUID | null;
   estimated_price: number | null;
   notes: string | null;
+  /** v0.7: whose item it is (null = the house). */
+  owner_id?: UUID | null;
 }
+
+/** v0.7: purchases that become one expense, split equally between `participants`. */
+export interface PurchaseExpenseInput {
+  items: UUID[];
+  description: string;
+  amount: number;
+  paid_by: UUID;
+  participants: UUID[];
+  category_id: UUID | null;
+}
+
+export type ShoppingTemplateInput = Pick<ShoppingTemplate, 'name' | 'items'>;
 
 export interface ReportInput {
   title: string;
@@ -280,6 +296,13 @@ export interface Repository {
   updateShoppingItem(id: UUID, input: Partial<ShoppingInput>): Promise<void>;
   setPurchased(item: Pick<ShoppingItem, 'id'>, purchased: boolean, userId: UUID): Promise<void>;
   deleteShoppingItem(id: UUID): Promise<void>;
+  /** Several at once (quick add of a whole line, a template). */
+  createShoppingItems(apartmentId: UUID, inputs: ShoppingInput[]): Promise<void>;
+  /** Turn purchases into one expense; each purchase can be in only one (v0.7). */
+  shoppingToExpense(apartmentId: UUID, input: PurchaseExpenseInput): Promise<UUID>;
+  createShoppingTemplate(apartmentId: UUID, input: ShoppingTemplateInput): Promise<void>;
+  updateShoppingTemplate(id: UUID, patch: Partial<ShoppingTemplateInput>): Promise<void>;
+  deleteShoppingTemplate(id: UUID): Promise<void>;
 
   // maintenance
   createReport(apartmentId: UUID, input: ReportInput): Promise<MaintenanceReport>;
