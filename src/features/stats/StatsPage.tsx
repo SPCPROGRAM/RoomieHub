@@ -9,6 +9,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { EmptyState, ProgressBar } from '@/components/ui/Feedback';
 import { addDays, addMonths, startOfMonth, startOfWeek, todayISO } from '@/domain/dates';
 import { doneCountByMember } from '@/domain/adhoc';
+import { FairnessCard } from './FairnessCard';
 import { choreCompliance, participationByMember, spendingByCategory, spendingByMonth } from '@/domain/stats';
 import { useHousehold } from '@/hooks/useHousehold';
 import { paletteOf } from '@/lib/palette';
@@ -122,6 +123,7 @@ export default function StatsPage() {
               </CardBody>
             </Card>
           )}
+          {hasChores && <FairnessCard h={h} />}
           <Card className={cn(!hasChores && 'lg:col-span-2')}>
             <CardHeader title={t('stats.activity')} />
             <CardBody className="max-h-[480px] overflow-y-auto">

@@ -192,6 +192,7 @@ export function createDemoDB(now: Date = new Date()): DemoDB {
     created_at: at(thisWeek, '08:00:00'),
   });
 
+  let favorDone = false;
   for (let w = 0; w <= 3; w++) {
     const week = addDays(anchor, w * 7);
     const rows = generateWeekAssignments({ apartmentId: apt, weekStart: week, chores: db.chores, rotation: db.rotation[0]!, existing: [] });
@@ -211,8 +212,11 @@ export function createDemoDB(now: Date = new Date()): DemoDB {
       };
       db.assignments.push(a);
       if (done && completedAt) {
-        db.completions.push({ id: newId(), apartment_id: apt, assignment_id: a.id, completed_by: a.assignee_id, completed_at: completedAt, note: null });
-        log(a.assignee_id, 'chore_completion', a.id, 'completed', db.chores.find((c) => c.id === a.chore_id)!.title, completedAt);
+        // a favor last week: Mateo did one of Valentina's turns (so "Le debes 1 turno a Mateo" shows)
+        const doer = w === 2 && a.assignee_id === v && !favorDone ? m : a.assignee_id;
+        if (doer !== a.assignee_id) favorDone = true;
+        db.completions.push({ id: newId(), apartment_id: apt, assignment_id: a.id, completed_by: doer, completed_at: completedAt, note: null });
+        log(doer, 'chore_completion', a.id, 'completed', db.chores.find((c) => c.id === a.chore_id)!.title, completedAt);
       }
     });
   }

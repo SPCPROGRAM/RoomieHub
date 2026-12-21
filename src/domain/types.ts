@@ -24,6 +24,7 @@ export interface Profile {
   notify_nudge?: boolean;
   notify_cover?: boolean;
   notify_adhoc?: boolean;
+  notify_weekly?: boolean;
   created_at: ISODateTime;
   updated_at: ISODateTime;
 }
@@ -121,6 +122,11 @@ export interface RotationSettings {
   last_generated_week: ISODate | null;
   /** Who was away gives back the covered turns afterwards (off by default). */
   compensate_absences?: boolean;
+  /** Fair-load window in weeks (4 or 8) and allowed deviation (0.25 = ±25 %). v0.7; absent in older data. */
+  fairness_weeks?: number;
+  fairness_threshold?: number;
+  /** Streaks and achievements (off by default). */
+  streaks_enabled?: boolean;
   updated_at: ISODateTime;
 }
 

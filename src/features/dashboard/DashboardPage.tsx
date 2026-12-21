@@ -26,6 +26,7 @@ import { STATUS_TONE } from '@/features/maintenance/tones';
 import { AwayCard } from '@/features/chores/AwayCard';
 import { toggleAssignment, turnsForWeek } from '@/features/chores/choreActions';
 import { AdhocTaskItem } from '@/features/tasks/AdhocTaskItem';
+import { WeekCard } from './WeekCard';
 import { completeTask, tasksOf, timezoneOf } from '@/features/tasks/taskActions';
 
 function QuickAction({ to, icon, label, section }: { to: string; icon: ReactNode; label: string; section: Section }) {
@@ -351,6 +352,7 @@ export default function DashboardPage() {
       </div>
 
       <MyTasksToday h={h} today={tasksToday} late={tasksLate} />
+      <WeekCard h={h} />
 
       <div className="grid gap-5 lg:grid-cols-3">
         <Card className="lg:col-span-2" data-section="chores">
