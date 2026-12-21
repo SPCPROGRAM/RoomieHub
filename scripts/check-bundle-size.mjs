@@ -5,7 +5,9 @@ import { gzipSync, brotliCompressSync } from 'node:zlib';
 
 // 160 → 165 (v0.7, guía rápida): el piso de librerías es ~116 KB y el texto en español viaja con la
 // primera carga (se pinta sin esperar). Sube solo con una razón anotada aquí.
-const BUDGET_KB = 165;
+// 165 → 175 (v0.7, Finanzas y Mercado): el texto en español de las funciones nuevas (~1 KB por fase) va
+// en la primera carga por la misma razón. Si Lighthouse (fase 7) baja de 90, partir es.ts por secciones.
+const BUDGET_KB = 175;
 
 const html = readFileSync('dist/index.html', 'utf8');
 const files = [...new Set([...html.matchAll(/\/assets\/[^"]+\.js/g)].map((m) => m[0]))];
