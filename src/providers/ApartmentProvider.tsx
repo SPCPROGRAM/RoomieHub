@@ -4,7 +4,7 @@ import { generateWeekAssignments } from '@/domain/rotation';
 import type { Apartment, Snapshot, UUID } from '@/domain/types';
 import { useOnline } from '@/hooks/useOnline';
 import { OfflineError } from '@/services/errors';
-import type { Repository } from '@/services/repository';
+import { partsForTables, type Repository } from '@/services/repository';
 import { loadSnapshot as loadCached, saveSnapshot } from '@/services/snapshotCache';
 import { useAuth } from './AuthProvider';
 import { useToast } from './ToastProvider';
@@ -48,6 +48,13 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
   const [apartmentsLoaded, setApartmentsLoaded] = useState(false);
   const [apartmentId, setApartmentId] = useState<UUID | null>(null);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  // the snapshot on screen, readable at once (realtime merges build on it)
+  const snapRef = useRef<Snapshot | null>(null);
+  const showSnapshot = useCallback((next: Snapshot | null) => {
+    snapRef.current = next;
+    setSnapshot(next);
+  }, []);
+  const partsChain = useRef<Promise<void>>(Promise.resolve());
   const [status, setStatus] = useState<Status>('idle');
   const [fromCache, setFromCache] = useState(false);
   const [revalidating, setRevalidating] = useState(false);
@@ -85,21 +92,21 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
     setApartments([]);
     setApartmentsLoaded(false);
     setApartmentId(null);
-    setSnapshot(null);
+    showSnapshot(null);
     shownApartment.current = null;
     setStatus('idle');
     generatedFor.current.clear();
     if (user) void reloadApartments();
-  }, [user, repo, reloadApartments]);
+  }, [user, repo, reloadApartments, showSnapshot]);
 
   const selectApartment = useCallback(
     (id: UUID) => {
       if (user) localStorage.setItem(selectedKey(user.id), id);
-      setSnapshot(null);
+      showSnapshot(null);
       shownApartment.current = null;
       setApartmentId(id);
     },
-    [user],
+    [user, showSnapshot],
   );
 
   // ------------------------------------------------------------ snapshot
@@ -145,7 +152,7 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
       void loadCached(user.id, apartmentId).then((cached) => {
         if (!cached || fresh || seq !== loadSeq.current) return;
         shownApartment.current = apartmentId;
-        setSnapshot(cached);
+        showSnapshot(cached);
         setFromCache(true);
         setRevalidating(true);
         setStatus('ready');
@@ -165,7 +172,7 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
       }
       if (seq !== loadSeq.current) return;
       shownApartment.current = apartmentId;
-      setSnapshot(snap);
+      showSnapshot(snap);
       setFromCache(false);
       setRevalidating(false);
       setStatus('ready');
@@ -178,14 +185,14 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
       if (seq !== loadSeq.current) return;
       if (cached) {
         shownApartment.current = apartmentId;
-        setSnapshot(cached);
+        showSnapshot(cached);
         setFromCache(true);
         setStatus('ready');
       } else {
         setStatus('error');
       }
     }
-  }, [repo, user, apartmentId, ensureCurrentWeek]);
+  }, [repo, user, apartmentId, ensureCurrentWeek, showSnapshot]);
 
   useEffect(() => {
     if (apartmentId) void refresh();
@@ -196,13 +203,51 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
     if (online && fromCache && !revalidating) void refresh();
   }, [online, fromCache, revalidating, refresh]);
 
-  // realtime changes from the other roomies (debounced)
+  /**
+   * Reload only what these tables changed and merge it into the snapshot on screen. Batches run one
+   * after another (order kept); when unsure, or if it fails, everything is reloaded as before.
+   */
+  const refreshParts = useCallback(
+    (tables: readonly string[]) => {
+      const run = async () => {
+        if (!user || !apartmentId) return;
+        const base = snapRef.current;
+        if (!partsForTables(tables) || !base || base.apartment.id !== apartmentId || fromCache) return refresh();
+        const seq = loadSeq.current;
+        try {
+          const part = await repo.loadParts(apartmentId, tables);
+          // a full reload started meanwhile: it is newer, let it win
+          const current = snapRef.current;
+          if (seq !== loadSeq.current || !current || current.apartment.id !== apartmentId) return;
+          const merged = { ...current, ...part };
+          showSnapshot(merged);
+          if (repo.mode === 'supabase') void saveSnapshot(user.id, merged);
+        } catch {
+          await refresh();
+        }
+      };
+      partsChain.current = partsChain.current.then(run, run);
+      return partsChain.current;
+    },
+    [repo, user, apartmentId, fromCache, refresh, showSnapshot],
+  );
+
+  // realtime changes from the other roomies (debounced, then only the tables that changed)
   useEffect(() => {
     if (!apartmentId || !user) return;
     let timer: number | undefined;
-    const unsubscribe = repo.subscribe(apartmentId, () => {
+    const changed = new Set<string>();
+    let unknown = false;
+    const unsubscribe = repo.subscribe(apartmentId, (table) => {
+      if (table) changed.add(table);
+      else unknown = true;
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => void refresh(), 400);
+      timer = window.setTimeout(() => {
+        const tables = unknown ? [] : [...changed];
+        changed.clear();
+        unknown = false;
+        void refreshParts(tables);
+      }, 400);
     });
     const onVisible = () => {
       if (document.visibilityState === 'visible') void refresh();
@@ -213,7 +258,7 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
       unsubscribe();
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [repo, apartmentId, user, refresh]);
+  }, [repo, apartmentId, user, refresh, refreshParts]);
 
   const run = useCallback<ApartmentState['run']>(
     async (fn, opts) => {

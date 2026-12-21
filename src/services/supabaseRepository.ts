@@ -30,7 +30,7 @@ import type {
   UUID,
 } from '@/domain/types';
 import { getSupabase } from '@/lib/supabase';
-import type { Repository, SessionUser } from './repository';
+import { partsForTables, type PartKey, type Repository, type SessionUser } from './repository';
 
 const PAGE = 1000;
 const PHOTO_BUCKET = 'maintenance-photos';
@@ -209,113 +209,87 @@ export class SupabaseRepository implements Repository {
     check(await this.sb.rpc('set_member_role', { p_apartment: apartmentId, p_user: userId, p_role: role }));
   }
 
-  async loadSnapshot(apartmentId: UUID): Promise<Snapshot> {
+  /** One loader per part of the snapshot, so realtime changes reload only what changed. */
+  private partLoaders(apartmentId: UUID): { [K in PartKey]: () => Promise<Snapshot[K]> } {
     const sb = this.sb;
     const byApt = (table: string, select = '*') => sb.from(table).select(select).eq('apartment_id', apartmentId);
-
-    const [
-      apartment,
-      members,
-      invitations,
-      categories,
-      rotation,
-      chores,
-      assignments,
-      completions,
-      expenses,
-      shares,
-      settlements,
-      events,
-      shopping,
-      reports,
-      activity,
-      absences,
-      nudges,
-      notes,
-      adhoc,
-      comments,
-      reactions,
-    ] = await Promise.all([
-      sb.from('apartments').select('*').eq('id', apartmentId).single().then(check),
-      byApt('apartment_members', '*, profile:profiles(id, display_name, avatar_color)').order('joined_at').then(check),
-      byApt('invitations').is('revoked_at', null).gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).then(check),
-      byApt('categories').order('name').then(check),
-      sb.from('rotation_settings').select('*').eq('apartment_id', apartmentId).single().then(check),
-      byApt('chores').order('created_at').then(check),
-      fetchAll((f, t) => byApt('chore_assignments').order('week_start', { ascending: false }).order('id').range(f, t)),
-      fetchAll((f, t) => byApt('chore_completions').order('completed_at', { ascending: false }).order('id').range(f, t)),
-      fetchAll((f, t) => byApt('expenses').order('spent_on', { ascending: false }).order('id').range(f, t)),
-      fetchAll((f, t) => byApt('expense_shares').order('expense_id').order('user_id').range(f, t)),
-      fetchAll((f, t) => byApt('settlements').order('settled_on', { ascending: false }).order('id').range(f, t)),
-      fetchAll((f, t) => byApt('calendar_events').order('starts_at').order('id').range(f, t)),
-      fetchAll((f, t) => byApt('shopping_items').order('created_at', { ascending: false }).order('id').range(f, t)),
-      byApt('maintenance_reports').order('created_at', { ascending: false }).then(check),
-      byApt('activity_logs').order('created_at', { ascending: false }).limit(300).then(check),
-      // recent and future absences only; tolerated if the table is not there yet (app must not break)
-      byApt('member_absences')
-        .gte('ends_on', new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10))
-        .order('starts_on')
-        .then((r) => (r.error ? [] : r.data)),
-      // reminders of the last two days (enough to show "reminded today" in any time zone)
-      byApt('chore_nudges')
-        .gte('sent_on', new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10))
-        .then((r) => (r.error ? [] : r.data)),
-      byApt('house_notes')
-        .order('pinned', { ascending: false })
-        .order('created_at', { ascending: false })
-        .then((r) => (r.error ? [] : r.data)),
-      // tasks of the last 60 days and upcoming ones; tolerated if the table is not there yet
-      byApt('adhoc_tasks')
-        .gte('scheduled_at', new Date(Date.now() - 60 * 86_400_000).toISOString())
-        .order('scheduled_at')
-        .then((r) => (r.error ? [] : r.data)),
-      // comments and reactions of the last 90 days; tolerated if the tables are not there yet
-      byApt('comments')
-        .gte('created_at', new Date(Date.now() - 90 * 86_400_000).toISOString())
-        .order('created_at')
-        .limit(2000)
-        .then((r) => (r.error ? [] : r.data)),
-      byApt('reactions')
-        .gte('created_at', new Date(Date.now() - 90 * 86_400_000).toISOString())
-        .limit(5000)
-        .then((r) => (r.error ? [] : r.data)),
-    ]);
-
     type Row = Record<string, unknown>;
+    const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+    // tables added in v0.6+ are tolerated if missing (the app must not break on an older database)
+    const tolerant = <T,>(q: PromiseLike<{ data: unknown; error: PostgrestError | null }>) => Promise.resolve(q).then((r) => (r.error ? [] : (r.data as T[])));
+    return {
+      members: async () => (await byApt('apartment_members', '*, profile:profiles(id, display_name, avatar_color)').order('joined_at').then(check)) as unknown as Member[],
+      categories: async () => (await byApt('categories').order('name').then(check)) as unknown as Category[],
+      chores: async () => (await byApt('chores').order('created_at').then(check)) as unknown as Chore[],
+      assignments: async () => (await fetchAll((f, t) => byApt('chore_assignments').order('week_start', { ascending: false }).order('id').range(f, t))) as unknown as ChoreAssignment[],
+      completions: async () => (await fetchAll((f, t) => byApt('chore_completions').order('completed_at', { ascending: false }).order('id').range(f, t))) as unknown as ChoreCompletion[],
+      expenses: async () =>
+        ((await fetchAll((f, t) => byApt('expenses').order('spent_on', { ascending: false }).order('id').range(f, t))) as unknown as Row[]).map((e) => ({ ...e, amount: Number(e.amount) })) as unknown as Expense[],
+      shares: async () =>
+        ((await fetchAll((f, t) => byApt('expense_shares').order('expense_id').order('user_id').range(f, t))) as unknown as Row[]).map((s) => ({ ...s, amount: Number(s.amount) })) as unknown as ExpenseShare[],
+      settlements: async () =>
+        ((await fetchAll((f, t) => byApt('settlements').order('settled_on', { ascending: false }).order('id').range(f, t))) as unknown as Row[]).map((s) => ({ ...s, amount: Number(s.amount) })) as unknown as Settlement[],
+      events: async () =>
+        ((await fetchAll((f, t) => byApt('calendar_events').order('starts_at').order('id').range(f, t))) as unknown as Row[]).map((e) => ({ ...e, amount: toNum(e.amount) })) as unknown as CalendarEvent[],
+      shopping: async () =>
+        ((await fetchAll((f, t) => byApt('shopping_items').order('created_at', { ascending: false }).order('id').range(f, t))) as unknown as Row[]).map((s) => ({
+          ...s,
+          quantity: Number(s.quantity),
+          estimated_price: toNum(s.estimated_price),
+        })) as unknown as ShoppingItem[],
+      reports: async () => (await byApt('maintenance_reports').order('created_at', { ascending: false }).then(check)) as unknown as MaintenanceReport[],
+      activity: async () => (await byApt('activity_logs').order('created_at', { ascending: false }).limit(300).then(check)) as unknown as ActivityLog[],
+      // recent and future absences only
+      absences: () => tolerant<MemberAbsence>(byApt('member_absences').gte('ends_on', daysAgo(60).slice(0, 10)).order('starts_on')),
+      // reminders of the last two days (enough to show "reminded today" in any time zone)
+      nudges: () => tolerant<ChoreNudge>(byApt('chore_nudges').gte('sent_on', daysAgo(2).slice(0, 10))),
+      notes: () => tolerant<HouseNote>(byApt('house_notes').order('pinned', { ascending: false }).order('created_at', { ascending: false })),
+      // tasks of the last 60 days and upcoming ones
+      adhoc: () => tolerant<AdhocTask>(byApt('adhoc_tasks').gte('scheduled_at', daysAgo(60)).order('scheduled_at')),
+      // comments and reactions of the last 90 days
+      comments: () => tolerant<Comment>(byApt('comments').gte('created_at', daysAgo(90)).order('created_at').limit(2000)),
+      reactions: () => tolerant<Reaction>(byApt('reactions').gte('created_at', daysAgo(90)).limit(5000)),
+    };
+  }
+
+  async loadSnapshot(apartmentId: UUID): Promise<Snapshot> {
+    const sb = this.sb;
+    const loaders = this.partLoaders(apartmentId);
+    const keys = Object.keys(loaders) as PartKey[];
+    const [apartment, invitations, rotation, ...parts] = await Promise.all([
+      sb.from('apartments').select('*').eq('id', apartmentId).single().then(check),
+      sb
+        .from('invitations')
+        .select('*')
+        .eq('apartment_id', apartmentId)
+        .is('revoked_at', null)
+        .gt('expires_at', new Date().toISOString())
+        .order('created_at', { ascending: false })
+        .then(check),
+      sb.from('rotation_settings').select('*').eq('apartment_id', apartmentId).single().then(check),
+      ...keys.map((k) => loaders[k]()),
+    ]);
     return {
       apartment: apartment as Apartment,
-      members: members as unknown as Member[],
       invitations: invitations as unknown as Invitation[],
-      categories: categories as unknown as Category[],
       rotation: rotation as RotationSettings,
-      chores: chores as unknown as Chore[],
-      assignments: assignments as unknown as ChoreAssignment[],
-      completions: completions as unknown as ChoreCompletion[],
-      expenses: (expenses as unknown as Row[]).map((e) => ({ ...e, amount: Number(e.amount) })) as unknown as Expense[],
-      shares: (shares as unknown as Row[]).map((s) => ({ ...s, amount: Number(s.amount) })) as unknown as ExpenseShare[],
-      settlements: (settlements as unknown as Row[]).map((s) => ({ ...s, amount: Number(s.amount) })) as unknown as Settlement[],
-      events: (events as unknown as Row[]).map((e) => ({ ...e, amount: toNum(e.amount) })) as unknown as CalendarEvent[],
-      shopping: (shopping as unknown as Row[]).map((s) => ({
-        ...s,
-        quantity: Number(s.quantity),
-        estimated_price: toNum(s.estimated_price),
-      })) as unknown as ShoppingItem[],
-      reports: reports as unknown as MaintenanceReport[],
-      absences: absences as unknown as MemberAbsence[],
-      nudges: nudges as unknown as ChoreNudge[],
-      notes: notes as unknown as HouseNote[],
-      adhoc: adhoc as unknown as AdhocTask[],
-      comments: comments as unknown as Comment[],
-      reactions: reactions as unknown as Reaction[],
-      activity: activity as unknown as ActivityLog[],
+      ...(Object.fromEntries(keys.map((k, i) => [k, parts[i]])) as Pick<Snapshot, PartKey>),
       fetchedAt: new Date().toISOString(),
     };
   }
 
-  subscribe(apartmentId: UUID, onChange: () => void) {
+  async loadParts(apartmentId: UUID, tables: readonly string[]): Promise<Partial<Snapshot>> {
+    const keys = partsForTables(tables);
+    if (!keys) return this.loadSnapshot(apartmentId);
+    const loaders = this.partLoaders(apartmentId);
+    const values = await Promise.all(keys.map((k) => loaders[k]()));
+    return { ...Object.fromEntries(keys.map((k, i) => [k, values[i]])), fetchedAt: new Date().toISOString() };
+  }
+
+  subscribe(apartmentId: UUID, onChange: (table?: string) => void) {
     const channel = this.sb.channel(`apartment:${apartmentId}`);
     for (const table of REALTIME_TABLES) {
-      channel.on('postgres_changes', { event: '*', schema: 'public', table, filter: `apartment_id=eq.${apartmentId}` }, onChange);
+      channel.on('postgres_changes', { event: '*', schema: 'public', table, filter: `apartment_id=eq.${apartmentId}` }, () => onChange(table));
     }
     channel.subscribe();
     return () => {
