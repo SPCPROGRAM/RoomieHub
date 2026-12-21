@@ -47,9 +47,10 @@ export default defineConfig({
           { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
         shortcuts: [
-          { name: 'Nueva tarea', short_name: 'Tarea', url: '/chores?new=1' },
-          { name: 'Calendario', short_name: 'Calendario', url: '/calendar' },
-          { name: 'Reportar daño', short_name: 'Daño', url: '/maintenance' },
+          // v0.7: the three long-press actions on the Android icon (the manifest has one language: Spanish)
+          { name: 'Marcar tarea', short_name: 'Marcar', description: 'Marcar una tarea con hora exacta', url: '/?mark=1', icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] },
+          { name: 'Mis tareas de hoy', short_name: 'Mis tareas', url: '/chores?mine=1', icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] },
+          { name: 'Reportar daño', short_name: 'Daño', url: '/maintenance?new=1', icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] },
         ],
       },
       workbox: {

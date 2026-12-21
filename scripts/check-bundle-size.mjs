@@ -7,6 +7,7 @@ import { gzipSync, brotliCompressSync } from 'node:zlib';
 // primera carga (se pinta sin esperar). Sube solo con una razón anotada aquí.
 // 165 → 175 (v0.7, Finanzas y Mercado): el texto en español de las funciones nuevas (~1 KB por fase) va
 // en la primera carga por la misma razón. Si Lighthouse (fase 7) baja de 90, partir es.ts por secciones.
+// Sebastián (2026-12-21): no subir más este límite. Lo que no quepa se carga aparte (lazy). Ver docs/QUALITY.md.
 const BUDGET_KB = 175;
 
 const html = readFileSync('dist/index.html', 'utf8');

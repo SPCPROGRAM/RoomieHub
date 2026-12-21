@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Feedback';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Field, Input, Select } from '@/components/ui/Field';
+import { STARTER_CHORES, starterChoreInputs, type StarterChoreKey } from '@/domain/choreTemplates';
 import { apartmentSchema, type ApartmentValues } from '@/domain/schemas';
 import type { UUID } from '@/domain/types';
 import { useApartment } from '@/providers/ApartmentProvider';
@@ -25,6 +26,8 @@ export function OnboardingPage() {
   const toast = useToast();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
+  // v0.7: typical chores (Cocina, Baños, Basura) so a new apartment does not start from zero
+  const [starter, setStarter] = useState<Set<StarterChoreKey>>(() => new Set(STARTER_CHORES));
   const { register, handleSubmit, formState } = useForm<ApartmentValues>({ resolver: zodResolver(apartmentSchema), defaultValues: { name: '', currency: 'COP' } });
 
   const enter = async (id: UUID, message: string) => {
@@ -38,6 +41,14 @@ export function OnboardingPage() {
     setError(null);
     try {
       const id = await repo.createApartment(v.name.trim(), v.currency);
+      try {
+        // created before entering: the first load of the apartment generates this week's turns
+        for (const input of starterChoreInputs([...starter], (k) => ({ title: t(`onboarding.starter.${k}.title`), description: t(`onboarding.starter.${k}.description`) }))) {
+          await repo.createChore(id, input);
+        }
+      } catch {
+        toast.error(t('onboarding.starterFailed'));
+      }
       await enter(id, t('onboarding.created'));
     } catch (e) {
       setError(t(`errors.${toErrorCode(e)}`, { defaultValue: t('errors.generic') }));
@@ -83,6 +94,31 @@ export function OnboardingPage() {
                     </Select>
                   )}
                 </Field>
+                <fieldset>
+                  <legend className="text-sm font-medium">{t('onboarding.starterTitle')}</legend>
+                  <p className="mb-2 text-xs text-muted">{t('onboarding.starterHint')}</p>
+                  <ul className="space-y-1 rounded-xl border border-line p-2">
+                    {STARTER_CHORES.map((k) => (
+                      <li key={k}>
+                        <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-sunken">
+                          <input
+                            type="checkbox"
+                            className="h-5 w-5 accent-(--accent)"
+                            checked={starter.has(k)}
+                            onChange={(e) => {
+                              const next = new Set(starter);
+                              if (e.target.checked) next.add(k);
+                              else next.delete(k);
+                              setStarter(next);
+                            }}
+                          />
+                          <span className="min-w-0 flex-1 text-sm font-medium">{t(`onboarding.starter.${k}.title`)}</span>
+                          <span className="text-xs text-muted">{t(`onboarding.starter.${k}.when`)}</span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </fieldset>
                 <Button type="submit" block loading={formState.isSubmitting}>
                   {t('common.create')}
                 </Button>

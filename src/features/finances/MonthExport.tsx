@@ -1,10 +1,7 @@
-import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { FileDown, Printer } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@/components/ui/Button';
+import { ExportButtons } from '@/components/shared/ExportButtons';
 import { formatDate } from '@/domain/dates';
-import { expenseExportRows, suggestSettlements, toCsv, type Transfer } from '@/domain/money';
+import { expenseExportRows, suggestSettlements, type Transfer } from '@/domain/money';
 import type { Expense } from '@/domain/types';
 import type { Household } from '@/hooks/useHousehold';
 
@@ -13,8 +10,7 @@ import type { Household } from '@/hooks/useHousehold';
  * ("Guardar como PDF" in the print dialog). Both say who paid, who owes and how much.
  */
 export function MonthExport({ h, expenses, title, fileKey, balances }: { h: Household; expenses: readonly Expense[]; title: string; fileKey: string; balances: Map<string, number> }) {
-  const { t, i18n } = useTranslation();
-  const [printing, setPrinting] = useState(false);
+  const { t } = useTranslation();
   const ids = new Set(expenses.map((e) => e.id));
   const rows = () =>
     expenseExportRows(
@@ -27,47 +23,14 @@ export function MonthExport({ h, expenses, title, fileKey, balances }: { h: Hous
       },
     );
 
-  const downloadCsv = () => {
-    // Spanish Excel separates columns with ";" (the comma is its decimal mark)
-    const blob = new Blob([toCsv(rows(), i18n.language.startsWith('es') ? ';' : ',')], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `roomiehub-${fileKey}.csv`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
-
-  useEffect(() => {
-    if (!printing) return;
-    const done = () => setPrinting(false);
-    window.addEventListener('afterprint', done);
-    const id = window.setTimeout(() => window.print(), 50);
-    return () => {
-      window.clearTimeout(id);
-      window.removeEventListener('afterprint', done);
-    };
-  }, [printing]);
-
-  const disabled = expenses.length === 0;
-  return (
-    <>
-      <Button size="sm" variant="ghost" icon={<FileDown className="h-4 w-4" />} disabled={disabled} onClick={downloadCsv}>
-        CSV
-      </Button>
-      <Button size="sm" variant="ghost" icon={<Printer className="h-4 w-4" />} disabled={disabled} onClick={() => setPrinting(true)}>
-        PDF
-      </Button>
-      {printing && createPortal(<PrintView h={h} title={title} rows={rows()} transfers={suggestSettlements(balances)} />, document.body)}
-    </>
-  );
+  return <ExportButtons rows={rows} fileName={`roomiehub-${fileKey}.csv`} disabled={expenses.length === 0} print={() => <PrintView h={h} title={title} rows={rows()} transfers={suggestSettlements(balances)} />} />;
 }
 
 function PrintView({ h, title, rows, transfers }: { h: Household; title: string; rows: (string | number)[][]; transfers: Transfer[] }) {
   const { t } = useTranslation();
   const [header, ...body] = rows;
   return (
-    <div id="rh-print" className="p-8 text-black">
+    <>
       <h1 className="text-xl font-semibold">
         {h.snap.apartment.name} · {title}
       </h1>
@@ -103,6 +66,6 @@ function PrintView({ h, title, rows, transfers }: { h: Household; title: string;
           ))}
         </ul>
       )}
-    </div>
+    </>
   );
 }

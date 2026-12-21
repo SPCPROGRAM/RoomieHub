@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { useLocation } from 'react-router';
 import { Bot, Code2, ExternalLink, Heart, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { LogoMark } from '@/components/brand/Logo';
@@ -14,6 +16,11 @@ export default function AboutPage() {
   const { t } = useTranslation();
   const { intl, language } = usePreferences();
   const { mode } = useAuth();
+  const { hash } = useLocation();
+  // the home notice "Ver novedades" links to /about#novedades
+  useEffect(() => {
+    if (hash === '#novedades') document.getElementById('novedades')?.scrollIntoView({ block: 'start' });
+  }, [hash]);
 
   return (
     <>
@@ -70,7 +77,7 @@ export default function AboutPage() {
           </Card>
         </div>
 
-        <Card>
+        <Card id="novedades" className="scroll-mt-20">
           <CardHeader title={t('about.whatsNew')} icon={<Sparkles className="h-4.5 w-4.5" />} />
           <CardBody>
             <ol className="space-y-6">

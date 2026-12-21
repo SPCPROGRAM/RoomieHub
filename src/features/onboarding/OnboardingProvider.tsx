@@ -67,7 +67,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     setOpen(true);
   }, [location.pathname, navigate]);
 
-  const value = useMemo(() => ({ showCard: offer === 'card' && !open, start, dismiss: () => void markSeen() }), [offer, open, start, markSeen]);
+  const value = useMemo(() => ({ showCard: offer === 'card' && !open, offer: profile ? offer : undefined, start, dismiss: () => void markSeen() }), [offer, open, start, markSeen, profile]);
 
   return (
     <OnboardingContext.Provider value={value}>

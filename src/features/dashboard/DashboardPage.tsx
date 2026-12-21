@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { EmptyState, ProgressBar } from '@/components/ui/Feedback';
 import { TourOfferCard } from '@/features/onboarding/TourOfferCard';
+import { WhatsNewCard } from '@/features/about/WhatsNewCard';
 import { ProgressRing } from '@/components/ui/ProgressRing';
 import { myTasksToday, nextTask, overdueTasks } from '@/domain/adhoc';
 import { homeNotices } from '@/domain/board';
@@ -303,6 +304,7 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <Hero h={h} mine={mine} myTasks={tasksToday.filter((x) => x.assignee_id === h.userId)} next={upNext} choreTitle={choreTitle} dayLabel={dayLabel} />
       <TourOfferCard />
+      <WhatsNewCard />
       <AwayCard h={h} compact />
       <HouseNotices h={h} />
 
