@@ -34,6 +34,14 @@ describe('favors', () => {
     const pending = turn({ assignee_id: BETO, status: 'pending' });
     expect(favorDebts([old, pending], [{ assignment_id: old.id, completed_by: ANA }, { assignment_id: pending.id, completed_by: ANA }], '2026-12-01')).toEqual([]);
   });
+
+  it('a turn offered and taken by someone else is a favor to whoever offered it', () => {
+    const taken = turn({ assignee_id: ANA, offered_by: BETO }); // Beto offered it, Ana took and did it
+    const own = turn({ assignee_id: CARO, offered_by: CARO }); // offered, nobody took it, Caro did it
+    expect(
+      favorDebts([taken, own], [{ assignment_id: taken.id, completed_by: ANA }, { assignment_id: own.id, completed_by: CARO }], '2026-12-01'),
+    ).toEqual([{ debtor: BETO, creditor: ANA, turns: 1 }]);
+  });
 });
 
 describe('fair load', () => {

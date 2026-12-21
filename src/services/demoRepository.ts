@@ -5,7 +5,8 @@
  */
 import { startOfWeek, todayISO } from '@/domain/dates';
 import { splitEqually } from '@/domain/money';
-import type { ActivityLog, AdhocTask, Apartment, Category, HouseNote, Invitation, Member, MemberAbsence, PaletteColor, Snapshot, UUID } from '@/domain/types';
+import type { ActivityLog, AdhocTask, Apartment, Category, Comment, CommentEntity, HouseNote, Invitation, Member, MemberAbsence, PaletteColor, ReactionEmoji, Snapshot, UUID } from '@/domain/types';
+import { REACTION_EMOJIS } from '@/domain/types';
 import { newId, newInviteCode } from '@/lib/id';
 import { createDemoDB, DEMO_USERS, type DemoDB } from './demoSeed';
 import { AppError } from './errors';
@@ -75,6 +76,11 @@ export class DemoRepository implements Repository {
     if (!this.db.members.some((m) => m.apartment_id === apartmentId && m.user_id === me && m.left_at === null)) {
       throw new AppError('forbidden');
     }
+  }
+
+  /** Owner or admin (v0.7), like public.is_admin. */
+  private isAdmin(apartmentId: UUID, userId: UUID = this.uid()) {
+    return this.db.members.some((m) => m.apartment_id === apartmentId && m.user_id === userId && m.left_at === null && (m.role === 'owner' || m.role === 'admin'));
   }
 
   private log(apartmentId: UUID, entity_type: string, entity_id: UUID | null, action: string, summary: string | null, changes: ActivityLog['changes'] = null) {
@@ -333,6 +339,16 @@ export class DemoRepository implements Repository {
     this.commit();
   }
 
+  async setMemberRole(apartmentId: UUID, userId: UUID, role: 'admin' | 'member') {
+    const me = this.uid();
+    if (!this.db.members.some((m) => m.apartment_id === apartmentId && m.user_id === me && m.role === 'owner' && m.left_at === null)) throw new AppError('forbidden');
+    if (role !== 'admin' && role !== 'member') throw new AppError('invalid');
+    const target = this.db.members.find((m) => m.apartment_id === apartmentId && m.user_id === userId && m.left_at === null);
+    if (!target || target.role === 'owner') throw new AppError('not_found');
+    target.role = role;
+    this.commit();
+  }
+
   async loadSnapshot(apartmentId: UUID): Promise<Snapshot> {
     this.requireMember(apartmentId);
     const me = this.uid();
@@ -362,6 +378,8 @@ export class DemoRepository implements Repository {
       absences: of(this.db.absences ?? []).sort((a, b) => a.starts_on.localeCompare(b.starts_on)),
       nudges: of(this.db.nudges ?? []),
       adhoc: of(this.db.adhoc ?? []).sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at)),
+      comments: of(this.db.comments ?? []).sort((a, b) => a.created_at.localeCompare(b.created_at)),
+      reactions: of(this.db.reactions ?? []),
       notes: of(this.db.notes ?? []).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.created_at.localeCompare(a.created_at)),
       activity: of(this.db.activity).sort((a, b) => b.id - a.id).slice(0, 300),
       fetchedAt: now,
@@ -401,6 +419,7 @@ export class DemoRepository implements Repository {
   // ---------------------------------------------------------------- chores
   async createChore(apartmentId: UUID, input: Parameters<Repository['createChore']>[1]) {
     this.requireMember(apartmentId);
+    if ((input.checklist?.length ?? 0) > 12) throw new AppError('invalid');
     const ts = nowIso();
     const chore = {
       id: newId(),
@@ -426,6 +445,7 @@ export class DemoRepository implements Repository {
   async updateChore(id: UUID, patch: Parameters<Repository['updateChore']>[1]) {
     const c = this.find(this.db.chores, id);
     this.requireMember(c.apartment_id);
+    if ((patch.checklist?.length ?? 0) > 12) throw new AppError('invalid');
     const changes = this.diff(c, patch);
     Object.assign(c, patch, { updated_at: nowIso() });
     if (changes) this.log(c.apartment_id, 'chore', id, 'updated', c.title, changes);
@@ -516,6 +536,8 @@ export class DemoRepository implements Repository {
     [a.assignee_id, b.assignee_id] = [b.assignee_id, a.assignee_id];
     a.swapped_at = ts;
     b.swapped_at = ts;
+    a.offered_at = null;
+    b.offered_at = null;
     this.commit();
   }
 
@@ -705,7 +727,7 @@ export class DemoRepository implements Repository {
     const now = nowIso();
     for (const c of changes) {
       const a = this.find(this.db.assignments, c.id);
-      if (a.status === 'pending') Object.assign(a, { assignee_id: c.assignee_id, swapped_at: now });
+      if (a.status === 'pending') Object.assign(a, { assignee_id: c.assignee_id, swapped_at: now, offered_at: null });
     }
     absence.settled_at = now;
     this.commit();
@@ -726,14 +748,95 @@ export class DemoRepository implements Repository {
     return 'sent' as const;
   }
 
+  async offerAssignment(assignmentId: UUID, offer: boolean) {
+    const a = this.find(this.db.assignments, assignmentId);
+    this.requireMember(a.apartment_id);
+    const me = this.uid();
+    if (a.status !== 'pending') throw new AppError('not_pending');
+    if (a.assignee_id !== me) throw new AppError('forbidden');
+    if (offer) Object.assign(a, { offered_at: nowIso(), offered_by: me });
+    else Object.assign(a, { offered_at: null, offered_by: null });
+    this.commit();
+  }
+
+  async takeAssignment(assignmentId: UUID) {
+    const a = this.find(this.db.assignments, assignmentId);
+    this.requireMember(a.apartment_id);
+    const me = this.uid();
+    if (a.status !== 'pending' || !a.offered_at) throw new AppError('not_pending');
+    if (a.assignee_id === me) throw new AppError('own_turn');
+    // offered_by stays: whoever offered it owes the favor
+    Object.assign(a, { assignee_id: me, swapped_at: nowIso(), offered_at: null });
+    this.commit();
+  }
+
+  async setChecklistItem(assignmentId: UUID, index: number, done: boolean) {
+    const a = this.find(this.db.assignments, assignmentId);
+    this.requireMember(a.apartment_id);
+    const steps = this.db.chores.find((c) => c.id === a.chore_id)?.checklist?.length ?? 0;
+    if (!Number.isInteger(index) || index < 0 || index >= steps) throw new AppError('invalid');
+    const set = new Set((a.checklist_done ?? []).filter((x) => x !== index));
+    if (done) set.add(index);
+    a.checklist_done = [...set].sort((x, y) => x - y);
+    this.commit();
+    return [...a.checklist_done];
+  }
+
+  async setCompletionPhoto(assignmentId: UUID, path: string | null) {
+    const c = this.db.completions.find((x) => x.assignment_id === assignmentId);
+    if (!c) throw new AppError('not_found');
+    this.requireMember(c.apartment_id);
+    if (c.completed_by !== this.uid()) throw new AppError('forbidden');
+    if (path !== null && path.split('/')[0] !== c.apartment_id) throw new AppError('invalid');
+    c.photo_path = path;
+    this.commit();
+  }
+
   async notifyCover(): Promise<void> {}
+
+  // ---------------------------------------------------------------- comments & reactions
+  // Same rules as RLS: members only, on things of this apartment; delete own (or any, if admin).
+  private requireEntity(apartmentId: UUID, entity: CommentEntity, id: UUID) {
+    const rows: { id: UUID; apartment_id: UUID }[] = entity === 'assignment' ? this.db.assignments : entity === 'report' ? this.db.reports : (this.db.adhoc ?? []);
+    if (!rows.some((r) => r.id === id && r.apartment_id === apartmentId)) throw new AppError('forbidden');
+  }
+
+  async addComment(apartmentId: UUID, entity: CommentEntity, entityId: UUID, body: string) {
+    this.requireMember(apartmentId);
+    this.requireEntity(apartmentId, entity, entityId);
+    const text = body.trim();
+    if (text.length < 1 || text.length > 500) throw new AppError('invalid');
+    const comment: Comment = { id: newId(), apartment_id: apartmentId, entity_type: entity, entity_id: entityId, author_id: this.uid(), body: text, created_at: nowIso() };
+    (this.db.comments ??= []).push(comment);
+    this.commit();
+    return structuredClone(comment);
+  }
+
+  async deleteComment(id: UUID) {
+    const c = this.find(this.db.comments ?? [], id);
+    this.requireMember(c.apartment_id);
+    if (c.author_id !== this.uid() && !this.isAdmin(c.apartment_id)) throw new AppError('forbidden');
+    this.db.comments = (this.db.comments ?? []).filter((x) => x.id !== id);
+    this.commit();
+  }
+
+  async toggleReaction(apartmentId: UUID, entity: CommentEntity, entityId: UUID, emoji: ReactionEmoji) {
+    this.requireMember(apartmentId);
+    this.requireEntity(apartmentId, entity, entityId);
+    if (!REACTION_EMOJIS.includes(emoji)) throw new AppError('invalid');
+    const me = this.uid();
+    const list = (this.db.reactions ??= []);
+    const i = list.findIndex((r) => r.entity_type === entity && r.entity_id === entityId && r.user_id === me && r.emoji === emoji);
+    if (i >= 0) list.splice(i, 1);
+    else list.push({ apartment_id: apartmentId, entity_type: entity, entity_id: entityId, user_id: me, emoji, created_at: nowIso() });
+    this.commit();
+  }
 
   // ---------------------------------------------------------------- house board
   private requireNoteAuthor(note: HouseNote) {
     this.requireMember(note.apartment_id);
     const me = this.uid();
-    const owner = this.db.members.some((m) => m.apartment_id === note.apartment_id && m.user_id === me && m.role === 'owner' && m.left_at === null);
-    if (note.created_by !== me && !owner) throw new AppError('forbidden');
+    if (note.created_by !== me && !this.isAdmin(note.apartment_id)) throw new AppError('forbidden');
   }
 
   // ---------------------------------------------------------------- tasks with an exact time
@@ -820,8 +923,7 @@ export class DemoRepository implements Repository {
     const task = this.find(this.db.adhoc ?? [], id);
     this.requireMember(task.apartment_id);
     const me = this.uid();
-    const owner = this.db.members.some((m) => m.apartment_id === task.apartment_id && m.user_id === me && m.role === 'owner');
-    if (task.created_by !== me && !owner) throw new AppError('forbidden');
+    if (task.created_by !== me && !this.isAdmin(task.apartment_id)) throw new AppError('forbidden');
     this.db.adhoc = (this.db.adhoc ?? []).filter((x) => x.id !== id);
     this.log(task.apartment_id, 'adhoc_task', id, 'deleted', task.title);
     this.commit();
@@ -854,7 +956,8 @@ export class DemoRepository implements Repository {
     for (const c of changes) {
       const a = this.find(this.db.assignments, c.id);
       this.requireMember(a.apartment_id);
-      if (a.status === 'pending') a.assignee_id = c.assignee_id;
+      // like the database guard: a new assignee withdraws a pending offer
+      if (a.status === 'pending' && a.assignee_id !== c.assignee_id) Object.assign(a, { assignee_id: c.assignee_id, offered_at: null });
     }
     this.commit();
   }

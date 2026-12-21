@@ -10,6 +10,8 @@ import type {
   ChoreAssignment,
   ChoreCompletion,
   ChoreNudge,
+  Comment,
+  CommentEntity,
   Expense,
   ExpenseShare,
   HouseNote,
@@ -19,6 +21,8 @@ import type {
   Member,
   MemberAbsence,
   Profile,
+  Reaction,
+  ReactionEmoji,
   RotationSettings,
   Settlement,
   ShoppingItem,
@@ -44,6 +48,8 @@ const REALTIME_TABLES = [
   'chore_nudges',
   'house_notes',
   'adhoc_tasks',
+  'comments',
+  'reactions',
   'activity_logs',
 ] as const;
 
@@ -199,6 +205,10 @@ export class SupabaseRepository implements Repository {
     check(await this.sb.rpc('transfer_ownership', { p_apartment: apartmentId, p_user: userId }));
   }
 
+  async setMemberRole(apartmentId: UUID, userId: UUID, role: 'admin' | 'member') {
+    check(await this.sb.rpc('set_member_role', { p_apartment: apartmentId, p_user: userId, p_role: role }));
+  }
+
   async loadSnapshot(apartmentId: UUID): Promise<Snapshot> {
     const sb = this.sb;
     const byApt = (table: string, select = '*') => sb.from(table).select(select).eq('apartment_id', apartmentId);
@@ -223,6 +233,8 @@ export class SupabaseRepository implements Repository {
       nudges,
       notes,
       adhoc,
+      comments,
+      reactions,
     ] = await Promise.all([
       sb.from('apartments').select('*').eq('id', apartmentId).single().then(check),
       byApt('apartment_members', '*, profile:profiles(id, display_name, avatar_color)').order('joined_at').then(check),
@@ -257,6 +269,16 @@ export class SupabaseRepository implements Repository {
         .gte('scheduled_at', new Date(Date.now() - 60 * 86_400_000).toISOString())
         .order('scheduled_at')
         .then((r) => (r.error ? [] : r.data)),
+      // comments and reactions of the last 90 days; tolerated if the tables are not there yet
+      byApt('comments')
+        .gte('created_at', new Date(Date.now() - 90 * 86_400_000).toISOString())
+        .order('created_at')
+        .limit(2000)
+        .then((r) => (r.error ? [] : r.data)),
+      byApt('reactions')
+        .gte('created_at', new Date(Date.now() - 90 * 86_400_000).toISOString())
+        .limit(5000)
+        .then((r) => (r.error ? [] : r.data)),
     ]);
 
     type Row = Record<string, unknown>;
@@ -283,6 +305,8 @@ export class SupabaseRepository implements Repository {
       nudges: nudges as unknown as ChoreNudge[],
       notes: notes as unknown as HouseNote[],
       adhoc: adhoc as unknown as AdhocTask[],
+      comments: comments as unknown as Comment[],
+      reactions: reactions as unknown as Reaction[],
       activity: activity as unknown as ActivityLog[],
       fetchedAt: new Date().toISOString(),
     };
@@ -365,6 +389,19 @@ export class SupabaseRepository implements Repository {
     if (error) throw error;
     return data === 'already' ? ('already' as const) : ('sent' as const);
   }
+  async offerAssignment(assignmentId: UUID, offer: boolean) {
+    check(await this.sb.rpc('offer_assignment', { p_assignment: assignmentId, p_offer: offer }));
+  }
+  async takeAssignment(assignmentId: UUID) {
+    check(await this.sb.rpc('take_assignment', { p_assignment: assignmentId }));
+  }
+  async setChecklistItem(assignmentId: UUID, index: number, done: boolean) {
+    const data = check(await this.sb.rpc('set_checklist_item', { p_assignment: assignmentId, p_index: index, p_done: done }));
+    return ((data as number[] | null) ?? []).map(Number);
+  }
+  async setCompletionPhoto(assignmentId: UUID, path: string | null) {
+    check(await this.sb.rpc('set_completion_photo', { p_assignment: assignmentId, p_path: path }));
+  }
   async notifyCover(assignmentIds: UUID[]) {
     if (assignmentIds.length === 0) return;
     // best effort: the turns are already reorganised, a missing notice must not look like a failure
@@ -406,6 +443,30 @@ export class SupabaseRepository implements Repository {
   }
   async deleteAdhocTask(id: UUID) {
     check(await this.sb.from('adhoc_tasks').delete().eq('id', id));
+  }
+
+  // ---------------------------------------------------------------- comments & reactions
+  async addComment(apartmentId: UUID, entity: CommentEntity, entityId: UUID, body: string): Promise<Comment> {
+    const user = await this.getSession();
+    return check(
+      await this.sb
+        .from('comments')
+        .insert({ apartment_id: apartmentId, entity_type: entity, entity_id: entityId, author_id: user?.id, body: body.trim() })
+        .select('*')
+        .single(),
+    ) as Comment;
+  }
+  async deleteComment(id: UUID) {
+    check(await this.sb.from('comments').delete().eq('id', id));
+  }
+  async toggleReaction(apartmentId: UUID, entity: CommentEntity, entityId: UUID, emoji: ReactionEmoji) {
+    const user = await this.getSession();
+    if (!user) throw new Error('not_signed_in');
+    const removed = check(
+      await this.sb.from('reactions').delete().eq('entity_type', entity).eq('entity_id', entityId).eq('user_id', user.id).eq('emoji', emoji).select('emoji'),
+    ) as unknown[];
+    if (removed.length > 0) return;
+    check(await this.sb.from('reactions').insert({ apartment_id: apartmentId, entity_type: entity, entity_id: entityId, user_id: user.id, emoji }));
   }
 
   // ---------------------------------------------------------------- house board

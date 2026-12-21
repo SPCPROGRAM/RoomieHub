@@ -40,7 +40,8 @@ export interface Apartment {
   updated_at: ISODateTime;
 }
 
-export type MemberRole = 'owner' | 'member';
+/** owner: one per apartment · admin: helps manage (v0.7) · member. */
+export type MemberRole = 'owner' | 'admin' | 'member';
 
 export interface Member {
   apartment_id: UUID;
@@ -105,6 +106,8 @@ export interface Chore {
   participant_ids: UUID[];
   /** Date of a one-off task (frequency 'once'); null for recurring chores. */
   due_on?: ISODate | null;
+  /** Steps to tick off while doing it (v0.7; at most 12). */
+  checklist?: string[];
   effort: number;
   active: boolean;
   archived_at: ISODateTime | null;
@@ -145,6 +148,11 @@ export interface ChoreAssignment {
   status: AssignmentStatus;
   completed_at: ISODateTime | null;
   swapped_at: ISODateTime | null;
+  /** Offered to anyone who wants to take it (v0.7). */
+  offered_at?: ISODateTime | null;
+  offered_by?: UUID | null;
+  /** Indexes of the chore's checklist steps already done (v0.7). */
+  checklist_done?: number[];
   created_at: ISODateTime;
 }
 
@@ -157,6 +165,8 @@ export interface ChoreCompletion {
   completed_by: UUID;
   completed_at: ISODateTime;
   note: string | null;
+  /** Optional evidence photo (v0.7). */
+  photo_path?: string | null;
 }
 
 export interface Expense {
@@ -288,6 +298,30 @@ export interface ChoreNudge {
   created_at: ISODateTime;
 }
 
+export type CommentEntity = 'assignment' | 'report' | 'adhoc';
+
+export interface Comment {
+  id: UUID;
+  apartment_id: UUID;
+  entity_type: CommentEntity;
+  entity_id: UUID;
+  author_id: UUID;
+  body: string;
+  created_at: ISODateTime;
+}
+
+export const REACTION_EMOJIS = ['👍', '🙏', '🎉', '😅', '❤️'] as const;
+export type ReactionEmoji = (typeof REACTION_EMOJIS)[number];
+
+export interface Reaction {
+  apartment_id: UUID;
+  entity_type: CommentEntity;
+  entity_id: UUID;
+  user_id: UUID;
+  emoji: ReactionEmoji;
+  created_at: ISODateTime;
+}
+
 export type HouseNoteKind = 'wifi' | 'rule' | 'contact' | 'notice';
 
 /** Something pinned on the house board: WiFi, a rule, a useful contact or a notice. */
@@ -354,6 +388,9 @@ export interface Snapshot {
   notes?: HouseNote[];
   /** Tasks with an exact time (optional, like absences). */
   adhoc?: AdhocTask[];
+  /** Comments and reactions on turns, reports and tasks (optional, like absences). */
+  comments?: Comment[];
+  reactions?: Reaction[];
   activity: ActivityLog[];
   fetchedAt: ISODateTime;
 }
