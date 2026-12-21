@@ -12,9 +12,10 @@ import { Button } from '../ui/Button';
 export function OfflineBanner() {
   const { t } = useTranslation();
   const { intl } = usePreferences();
-  const { online, fromCache, snapshot } = useApartment();
+  const { online, fromCache, revalidating, snapshot } = useApartment();
   const { mode } = useAuth();
-  if (mode === 'demo' || (online && !fromCache)) return null;
+  // the saved copy shown for a moment at start-up while online is not "offline"
+  if (mode === 'demo' || (online && (!fromCache || revalidating))) return null;
   return (
     <div role="status" className="flex items-center gap-2 bg-amber-100 px-4 py-2 text-xs font-medium text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
       <WifiOff className="h-4 w-4 shrink-0" aria-hidden />
