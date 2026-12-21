@@ -29,6 +29,43 @@ import type {
 
 export type DataMode = 'supabase' | 'demo';
 
+/** Parts of the snapshot that can be reloaded on their own (realtime changes). */
+export type PartKey = Exclude<keyof Snapshot, 'apartment' | 'invitations' | 'rotation' | 'fetchedAt'>;
+
+/**
+ * What to reload when a table changes. Tables not listed (members, apartment settings…) change who
+ * sees what or the whole picture: they reload everything.
+ */
+export const TABLE_PARTS: Readonly<Record<string, readonly PartKey[]>> = {
+  chores: ['chores'],
+  chore_assignments: ['assignments'],
+  chore_completions: ['completions', 'assignments'],
+  expenses: ['expenses', 'shares'],
+  settlements: ['settlements'],
+  calendar_events: ['events'],
+  shopping_items: ['shopping'],
+  maintenance_reports: ['reports'],
+  member_absences: ['absences'],
+  chore_nudges: ['nudges'],
+  house_notes: ['notes'],
+  adhoc_tasks: ['adhoc'],
+  comments: ['comments'],
+  reactions: ['reactions'],
+  activity_logs: ['activity'],
+};
+
+/** Parts to reload for these changed tables, or null when only a full reload is right. */
+export function partsForTables(tables: readonly string[]): PartKey[] | null {
+  if (tables.length === 0) return null;
+  const keys = new Set<PartKey>();
+  for (const t of tables) {
+    const parts = TABLE_PARTS[t];
+    if (!parts) return null;
+    for (const p of parts) keys.add(p);
+  }
+  return [...keys];
+}
+
 export interface SessionUser {
   id: UUID;
   email: string | null;
@@ -144,8 +181,10 @@ export interface Repository {
   setMemberRole(apartmentId: UUID, userId: UUID, role: 'admin' | 'member'): Promise<void>;
 
   loadSnapshot(apartmentId: UUID): Promise<Snapshot>;
-  /** Notify when another device changes this apartment's data. */
-  subscribe(apartmentId: UUID, onChange: () => void): () => void;
+  /** Reload only the parts affected by these changed tables (everything when unsure). */
+  loadParts(apartmentId: UUID, tables: readonly string[]): Promise<Partial<Snapshot>>;
+  /** Notify when another device changes this apartment's data (: which one, when known). */
+  subscribe(apartmentId: UUID, onChange: (table?: string) => void): () => void;
 
   // categories
   createCategory(apartmentId: UUID, input: { scope: CategoryScope; name: string; color: PaletteColor }): Promise<Category>;

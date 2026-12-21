@@ -386,9 +386,18 @@ export class DemoRepository implements Repository {
     };
   }
 
-  subscribe(_apartmentId: UUID, onChange: () => void) {
-    this.dataListeners.add(onChange);
-    return () => this.dataListeners.delete(onChange);
+  /** Local and instant: the demo always reloads everything (same result as reloading parts). */
+  async loadParts(apartmentId: UUID, _tables: readonly string[] = []): Promise<Partial<Snapshot>> {
+    return this.loadSnapshot(apartmentId);
+  }
+
+  subscribe(_apartmentId: UUID, onChange: (table?: string) => void) {
+    // no table: every local change reloads everything (instant here)
+    const listener = () => onChange();
+    this.dataListeners.add(listener);
+    return () => {
+      this.dataListeners.delete(listener);
+    };
   }
 
   // ---------------------------------------------------------------- categories
