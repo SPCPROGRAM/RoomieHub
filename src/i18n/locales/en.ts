@@ -795,7 +795,7 @@ const en: Shape<typeof es> = {
     estimatedTotal: 'Estimated total: {{amount}}',
     saved: 'Item saved',
     deleteConfirm: 'Remove this item from the list?',
-    quickAdd: 'Quick add: milk x2, rice, bread…',
+    quickAdd: 'Quick add: milk x2, bread…',
     buyAgain: 'Buy again',
     registerExpense: 'Turn purchases into an expense',
     quickHint: 'You can add several at once: “milk x2, rice 2 kg, bread”.',

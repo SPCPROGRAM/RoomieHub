@@ -9,7 +9,7 @@ const APT = 'de300000-0000-4000-8000-000000000001';
 const dbOf = (repo: DemoRepository) => (repo as unknown as { db: DemoDB }).db;
 
 describe('finances 0.7', () => {
-  it('splits an expense by percentages, says what is missing and saves the exact parts', { timeout: 20_000 }, async () => {
+  it('splits an expense by percentages, says what is missing and saves the exact parts', async () => {
     const user = userEvent.setup();
     const { repo } = await renderApp('/finances', { modules: true });
     await screen.findByRole('heading', { level: 1, name: 'Finanzas' });

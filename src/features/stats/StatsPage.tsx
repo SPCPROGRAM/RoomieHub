@@ -51,22 +51,19 @@ export default function StatsPage() {
           {hasFinance && (
             <>
               <Card className="lg:col-span-2">
-                <CardHeader
-                  title={t('stats.spendingByMonth')}
-                  action={
-                    <div className="flex gap-6 text-right">
-                      <div>
-                        <p className="text-xs text-muted">{t('stats.total6m')}</p>
-                        <p className="tabular font-semibold">{h.money(total6)}</p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-muted">{t('stats.avgMonth')}</p>
-                        <p className="tabular font-semibold">{h.money(monthsWithData ? Math.round(total6 / monthsWithData) : 0)}</p>
-                      </div>
-                    </div>
-                  }
-                />
+                <CardHeader title={t('stats.spendingByMonth')} />
                 <CardBody>
+                  {/* totals under the title (beside it they cut the title on a phone) */}
+                  <div className="mb-4 flex flex-wrap gap-x-8 gap-y-2">
+                    <div>
+                      <p className="text-xs text-muted">{t('stats.total6m')}</p>
+                      <p className="tabular text-lg font-semibold">{h.money(total6)}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted">{t('stats.avgMonth')}</p>
+                      <p className="tabular text-lg font-semibold">{h.money(monthsWithData ? Math.round(total6 / monthsWithData) : 0)}</p>
+                    </div>
+                  </div>
                   <ColumnChart caption={t('stats.spendingByMonth')} data={monthly.map((m) => ({ key: m.month, label: shortMonth(m.month), value: m.total }))} format={h.money} />
                 </CardBody>
               </Card>
