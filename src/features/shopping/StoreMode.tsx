@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { storeOrder } from '@/domain/shopping';
 import type { Household } from '@/hooks/useHousehold';
 import { cn } from '@/lib/cn';
+import { haptic } from '@/lib/haptics';
 
 /**
  * "Estoy en la tienda" (v0.7): big text, one tap per product; what was just bought dims and moves to
@@ -44,7 +45,10 @@ export function StoreMode({ h, onExit }: { h: Household; onExit: () => void }) {
               <button
                 type="button"
                 aria-pressed={done}
-                onClick={() => void h.mark({ kind: 'setPurchased', itemId: item.id, purchased: !done })}
+                onClick={() => {
+                  haptic('tap');
+                  void h.mark({ kind: 'setPurchased', itemId: item.id, purchased: !done });
+                }}
                 className={cn(
                   'pressable flex min-h-16 w-full items-center gap-4 rounded-2xl border px-4 py-3 text-left transition-opacity',
                   done ? 'border-line bg-sunken opacity-55' : 'border-line bg-surface shadow-sm',

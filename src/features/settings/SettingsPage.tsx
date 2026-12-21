@@ -12,17 +12,36 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
-import { Field, Input, Select } from '@/components/ui/Field';
+import { Field, Input, Select, Toggle } from '@/components/ui/Field';
 import { apartmentSchema, passwordSchema, profileSchema, type ApartmentValues, type ProfileValues } from '@/domain/schemas';
 import type { PaletteColor } from '@/domain/types';
 import { useHousehold } from '@/hooks/useHousehold';
 import { useApartment } from '@/providers/ApartmentProvider';
 import { useAuth } from '@/providers/AuthProvider';
+import { haptic, hapticsEnabled, setHapticsEnabled } from '@/lib/haptics';
 import { CategoriesCard, ColorPicker } from './CategoriesCard';
 import { HelpCard } from './HelpCard';
 import { InvitesCard } from './InvitesCard';
 import { ModulesCard } from './ModulesCard';
 import { NotificationsCard } from './NotificationsCard';
+
+/** v0.7: short vibrations when marking things done (Android); remembered on this phone. */
+function VibrationToggle() {
+  const { t } = useTranslation();
+  const [on, setOn] = useState(hapticsEnabled);
+  return (
+    <Toggle
+      checked={on}
+      label={t('settings.vibration')}
+      description={t('settings.vibrationHint')}
+      onChange={(v) => {
+        setOn(v);
+        setHapticsEnabled(v);
+        if (v) haptic('success');
+      }}
+    />
+  );
+}
 
 function ProfileCard() {
   const { t } = useTranslation();
@@ -299,6 +318,7 @@ export default function SettingsPage() {
                 <span className="text-sm font-medium">{t('language.label')}</span>
                 <LanguageSwitch />
               </div>
+              <VibrationToggle />
             </CardBody>
           </Card>
           <NotificationsCard h={h} />

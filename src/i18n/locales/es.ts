@@ -933,6 +933,8 @@ const es = {
     avatarColor: 'Color',
     profileSaved: 'Perfil actualizado',
     preferences: 'Preferencias',
+    vibration: 'Vibración',
+    vibrationHint: 'Una vibración corta al marcar algo como hecho (en Android). Se recuerda en este teléfono.',
     apartment: 'Apartamento',
     apartmentSaved: 'Apartamento actualizado',
     maxMembers: 'Máximo de integrantes',

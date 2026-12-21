@@ -21,6 +21,7 @@ import { convertible, frequentItems, parseQuickAdd } from '@/domain/shopping';
 import type { ShoppingItem } from '@/domain/types';
 import { useHousehold, type Household } from '@/hooks/useHousehold';
 import { cn } from '@/lib/cn';
+import { haptic } from '@/lib/haptics';
 import { PurchaseExpenseSheet } from './PurchaseExpenseSheet';
 import { StoreMode } from './StoreMode';
 import { TemplatesSheet } from './TemplatesSheet';
@@ -209,7 +210,10 @@ export default function ShoppingPage() {
           type="button"
           aria-label={done ? t('shopping.markPending') : t('shopping.markPurchased')}
           aria-pressed={done}
-          onClick={() => void h.mark({ kind: 'setPurchased', itemId: item.id, purchased: !done })}
+          onClick={() => {
+            haptic('tap');
+            void h.mark({ kind: 'setPurchased', itemId: item.id, purchased: !done });
+          }}
           className={cn(
             'grid h-7 w-7 shrink-0 place-items-center rounded-lg border-2 transition-all active:scale-90 disabled:opacity-40',
             done ? 'border-brand-500 bg-brand-500 text-white' : 'border-line text-transparent hover:border-brand-400 hover:text-brand-400',
