@@ -7,11 +7,12 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/Feedback';
 import { NOTE_KINDS, phoneOf, visibleNotes } from '@/domain/board';
-import { formatDate, todayISO } from '@/domain/dates';
+import { dateInZone, formatDate, todayISO } from '@/domain/dates';
 import type { HouseNote, HouseNoteKind } from '@/domain/types';
 import { useHousehold, type Household } from '@/hooks/useHousehold';
 import { cn } from '@/lib/cn';
 import { useToast } from '@/providers/ToastProvider';
+import { timezoneOf } from '@/features/tasks/taskActions';
 import { canEditNote, NOTE_ICONS, NoteFormSheet } from './NoteFormSheet';
 
 async function copyText(text: string) {
@@ -75,6 +76,9 @@ function WifiCard({ h, note, onEdit }: { h: Household; note: HouseNote; onEdit: 
   );
 }
 
+/** Changed after it was written (a minute of slack for the first save). */
+const wasEdited = (note: HouseNote) => Date.parse(note.updated_at) - Date.parse(note.created_at) > 60_000;
+
 function NoteRow({ h, note, onEdit }: { h: Household; note: HouseNote; onEdit: (n: HouseNote) => void }) {
   const { t } = useTranslation();
   const Icon = NOTE_ICONS[note.kind];
@@ -97,6 +101,12 @@ function NoteRow({ h, note, onEdit }: { h: Household; note: HouseNote; onEdit: (
         <p className="mt-1 text-xs text-subtle">
           {h.fullNameOf(note.created_by)}
           {note.expires_on && ` · ${t('house.until', { date: formatDate(note.expires_on, h.intl, { weekday: 'short', day: 'numeric', month: 'short' }) })}`}
+          {wasEdited(note) && (
+            <>
+              {' · '}
+              <time dateTime={note.updated_at}>{t('house.edited', { date: formatDate(dateInZone(note.updated_at, timezoneOf(h)), h.intl, { day: 'numeric', month: 'short', year: 'numeric' }) })}</time>
+            </>
+          )}
         </p>
       </div>
       {phone && (

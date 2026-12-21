@@ -6,6 +6,8 @@ import { addDays, dateInZone, startOfWeek, todayISO, zonedTimeToISO } from '@/do
 import { splitEqually } from '@/domain/money';
 import { generateWeekAssignments } from '@/domain/rotation';
 import type {
+  Comment,
+  Reaction,
   ActivityLog,
   AdhocTask,
   Apartment,
@@ -60,6 +62,8 @@ export interface DemoDB {
   notes?: HouseNote[];
   /** Added in v0.7. */
   adhoc?: AdhocTask[];
+  comments?: Comment[];
+  reactions?: Reaction[];
   activity: ActivityLog[];
   nextActivityId: number;
 }
@@ -179,7 +183,9 @@ export function createDemoDB(now: Date = new Date()): DemoDB {
     return c;
   };
   chore('Limpiar cocina y estufa', cKitchen, 'weekly', 0, 3, 6);
-  chore('Limpiar baño', cClean, 'weekly', 1, 3, 6);
+  Object.assign(chore('Limpiar baño', cClean, 'weekly', 1, 3, 6), {
+    checklist: ['Lavar el inodoro', 'Limpiar el lavamanos y el espejo', 'Trapear el piso', 'Cambiar la toalla de manos'],
+  });
   chore('Sacar basura y reciclaje', cTrash, 'twice_weekly', 2, 1);
   chore('Barrer y trapear zonas comunes', cClean, 'weekly', 0, 2, 7);
   chore('Limpiar nevera', cKitchen, 'monthly', 1, 2, 5);
@@ -220,6 +226,10 @@ export function createDemoDB(now: Date = new Date()): DemoDB {
       }
     });
   }
+
+  // a turn Sofía offered to the household this week ("Disponible" for the others)
+  const offered = db.assignments.find((a) => a.assignee_id === s && a.status === 'pending' && a.due_date >= today && a.week_start === thisWeek);
+  if (offered) Object.assign(offered, { offered_at: at(addDays(today, -1), '20:00:00'), offered_by: s });
 
   // -------- house board
   const note = (kind: HouseNote['kind'], title: string, body: string | null, by: string, pinned = false, expires_on: string | null = null): HouseNote => ({
@@ -308,6 +318,17 @@ export function createDemoDB(now: Date = new Date()): DemoDB {
     updated_at: at(addDays(today, -14), '18:00:00'),
   };
   db.reports.push(leak, bulb);
+  // comments and reactions
+  const comment = (entity_type: Comment['entity_type'], entity_id: string, author_id: string, body: string, when: string): Comment => ({ id: newId(), apartment_id: apt, entity_type, entity_id, author_id, body, created_at: when });
+  db.comments = [
+    comment('report', leak.id, v, 'Ya llamé al plomero, viene el jueves en la tarde.', at(addDays(today, -4), '19:10:00')),
+    comment('report', leak.id, m, '¡Gracias! Dejo el balde vacío cada noche.', at(addDays(today, -4), '21:40:00')),
+  ];
+  if (offered) db.comments.push(comment('assignment', offered.id, s, 'Ese día tengo turno doble en el trabajo, ¿alguien me ayuda?', at(addDays(today, -1), '20:01:00')));
+  db.reactions = [
+    { apartment_id: apt, entity_type: 'report', entity_id: leak.id, user_id: s, emoji: '🙏', created_at: at(addDays(today, -4), '20:00:00') },
+    { apartment_id: apt, entity_type: 'report', entity_id: leak.id, user_id: m, emoji: '👍', created_at: at(addDays(today, -4), '21:41:00') },
+  ];
   log(m, 'maintenance_report', leak.id, 'created', leak.title, leak.created_at);
   log(v, 'maintenance_report', leak.id, 'status_changed', leak.title, leak.updated_at, { status: { from: 'open', to: 'in_progress' } });
   log(s, 'maintenance_report', bulb.id, 'created', bulb.title, bulb.created_at);

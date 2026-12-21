@@ -1,4 +1,4 @@
-import { ArrowLeftRight, BellRing, Check, MoreVertical, Pencil, Plane, Undo2 } from 'lucide-react';
+import { ArrowLeftRight, BellRing, Check, HandHelping, ListChecks, MessageCircle, MoreVertical, PanelTopOpen, Pencil, Plane, Undo2 } from 'lucide-react';
 import { useRef, useState, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CategoryTag } from '@/components/shared/CategoryTag';
@@ -6,6 +6,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Badge, type Tone } from '@/components/ui/Badge';
 import { formatDate, todayISO } from '@/domain/dates';
 import { displayStatus, type DisplayStatus } from '@/domain/rotation';
+import { checklistProgress } from '@/domain/social';
 import type { Chore, ChoreAssignment } from '@/domain/types';
 import type { Household } from '@/hooks/useHousehold';
 import { cn } from '@/lib/cn';
@@ -23,13 +24,31 @@ const STRIP: Record<DisplayStatus | 'today', string> = {
 };
 
 /** Room the actions menu needs below its button; with less it opens upwards, clear of the bottom bar. */
-const MENU_ROOM = 260;
+const MENU_ROOM = 300;
 
 /** Swipe on a phone: this far to the right marks the turn done, this far to the left opens its options. */
 const SWIPE_DONE = 80;
 const SWIPE_MENU = -64;
 
-export function AssignmentRow({ h, assignment, chore, onSwap, onEdit }: { h: Household; assignment: ChoreAssignment; chore: Chore | undefined; onSwap: (a: ChoreAssignment) => void; onEdit: (c: Chore) => void }) {
+export function AssignmentRow({
+  h,
+  assignment,
+  chore,
+  onSwap,
+  onEdit,
+  onDetails,
+  comments = 0,
+}: {
+  h: Household;
+  assignment: ChoreAssignment;
+  chore: Chore | undefined;
+  onSwap: (a: ChoreAssignment) => void;
+  onEdit: (c: Chore) => void;
+  /** Open the turn sheet (offer/take, steps, photo, comments). */
+  onDetails?: (a: ChoreAssignment) => void;
+  /** Comments on this turn (badge). */
+  comments?: number;
+}) {
   const { t } = useTranslation();
   const [menu, setMenu] = useState(false);
   const [menuUp, setMenuUp] = useState(false);
@@ -43,6 +62,8 @@ export function AssignmentRow({ h, assignment, chore, onSwap, onEdit }: { h: Hou
   // remind someone else's pending turn, once a day (the server enforces it too)
   const canNudge = assignment.status === 'pending' && assignment.assignee_id !== h.userId && chore?.archived_at === null;
   const nudgedToday = (h.snap.nudges ?? []).some((n) => n.assignment_id === assignment.id && n.sent_on === today);
+  const offered = assignment.status === 'pending' && !!assignment.offered_at;
+  const steps = checklistProgress(chore?.checklist, assignment.checklist_done);
 
   const nudge = async () => {
     const name = h.fullNameOf(assignment.assignee_id).replace(/\s*\(.*\)$/, '');
@@ -163,6 +184,30 @@ export function AssignmentRow({ h, assignment, chore, onSwap, onEdit }: { h: Hou
               {t('away.covers', { name: h.nameOf(assignment.original_assignee_id) })}
             </span>
           ))}
+          {offered && (
+            <button
+              type="button"
+              onClick={() => onDetails?.(assignment)}
+              className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700 dark:bg-violet-500/10 dark:text-violet-300"
+            >
+              <HandHelping className="h-3 w-3" aria-hidden />
+              {assignment.assignee_id === h.userId ? t('turn.youOfferedShort') : t('turn.available')}
+            </button>
+          )}
+          {steps.total > 0 && (
+            <span className={cn('inline-flex items-center gap-1 text-xs', steps.done === steps.total ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted')}>
+              <ListChecks className="h-3.5 w-3.5" aria-hidden />
+              <span aria-label={t('turn.progressLabel', { done: steps.done, total: steps.total })}>
+                {steps.done}/{steps.total}
+              </span>
+            </span>
+          )}
+          {comments > 0 && (
+            <span className="inline-flex items-center gap-1 text-xs text-muted">
+              <MessageCircle className="h-3.5 w-3.5" aria-hidden />
+              <span aria-label={t('turn.commentsLabel', { count: comments })}>{comments}</span>
+            </span>
+          )}
         </div>
       </div>
       <span className="hidden sm:block">
@@ -198,6 +243,20 @@ export function AssignmentRow({ h, assignment, chore, onSwap, onEdit }: { h: Hou
           <>
             <div className="fixed inset-0 z-10" onClick={() => setMenu(false)} aria-hidden />
             <div className={cn('absolute right-0 z-20 w-56 animate-pop rounded-xl border border-line bg-elevated p-1 shadow-float', menuUp ? 'bottom-9' : 'top-9')} role="menu">
+              {onDetails && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-sunken"
+                  onClick={() => {
+                    setMenu(false);
+                    onDetails(assignment);
+                  }}
+                >
+                  <PanelTopOpen className="h-4 w-4" aria-hidden />
+                  {t('turn.details')}
+                </button>
+              )}
               {chore && chore.archived_at === null && (
                 <button
                   type="button"

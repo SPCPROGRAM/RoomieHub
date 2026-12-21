@@ -53,6 +53,8 @@ export function useHousehold() {
     userId: user.id,
     me,
     isOwner: me?.role === 'owner',
+    /** Owner or admin: moderates the board, tasks, comments and absences (v0.7). */
+    isAdmin: me?.role === 'owner' || me?.role === 'admin',
     mode,
     online,
     fromCache,

@@ -12,6 +12,7 @@ import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { Alert, EmptyState, ProgressBar } from '@/components/ui/Feedback';
 import { Segmented } from '@/components/ui/Segmented';
 import { addDays, formatDate, formatDateTime, startOfWeek, todayISO } from '@/domain/dates';
+import { commentCounts } from '@/domain/social';
 import { assigneeFor, choreMemberOrder, cycleIndex, detectRepetitions, occurrenceWeekdays, workloadByMember } from '@/domain/rotation';
 import { archiveChore, turnsForWeek, visibleOneOff } from './choreActions';
 import type { Chore, ChoreAssignment } from '@/domain/types';
@@ -21,6 +22,7 @@ import { AwayCard } from './AwayCard';
 import { ChoreFormSheet } from './ChoreFormSheet';
 import { RotationPanel } from './RotationPanel';
 import { SwapSheet } from './SwapSheet';
+import { TurnDetailSheet } from './TurnDetailSheet';
 
 type Tab = 'week' | 'catalog' | 'rotation' | 'history';
 
@@ -35,6 +37,8 @@ export default function ChoresPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [formKind, setFormKind] = useState<'recurring' | 'once'>('recurring');
   const [swapSource, setSwapSource] = useState<ChoreAssignment | null>(null);
+  const [detail, setDetail] = useState<ChoreAssignment | null>(null);
+  const turnComments = useMemo(() => commentCounts(h.snap.comments, 'assignment'), [h.snap.comments]);
 
   // /chores?new=1 (dashboard quick action, PWA shortcut) opens the "new chore" form
   const [params, setParams] = useSearchParams();
@@ -202,7 +206,7 @@ export default function ChoresPage() {
             ) : (
               <ul className="stagger space-y-2">
                 {weekRows.map((a) => (
-                  <AssignmentRow key={a.id} h={h} assignment={a} chore={choreById.get(a.chore_id)} onSwap={setSwapSource} onEdit={(c) => openForm(c)} />
+                  <AssignmentRow key={a.id} h={h} assignment={a} chore={choreById.get(a.chore_id)} onSwap={setSwapSource} onEdit={(c) => openForm(c)} onDetails={setDetail} comments={turnComments.get(a.id) ?? 0} />
                 ))}
               </ul>
             )}
@@ -359,6 +363,7 @@ export default function ChoresPage() {
 
       <ChoreFormSheet h={h} open={formOpen} onClose={() => setFormOpen(false)} chore={editing} initialKind={formKind} />
       <SwapSheet h={h} source={swapSource} onClose={() => setSwapSource(null)} />
+      <TurnDetailSheet h={h} assignment={detail} chore={detail ? choreById.get(detail.chore_id) : undefined} onClose={() => setDetail(null)} />
     </>
   );
 }

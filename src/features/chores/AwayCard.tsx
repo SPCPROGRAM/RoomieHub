@@ -42,7 +42,7 @@ export function AwayCard({ h, compact = false }: { h: Household; compact?: boole
   const coveredCount = comp ? comp.plan.coveredBy.reduce((s, c) => s + c.count, 0) : 0;
 
   const day = (d: string) => formatDate(d, h.intl, { day: 'numeric', month: 'short' });
-  const canRemove = (a: MemberAbsence) => a.user_id === h.userId || h.isOwner;
+  const canRemove = (a: MemberAbsence) => a.user_id === h.userId || h.isAdmin;
   const remove = async (a: MemberAbsence) => {
     if (!(await confirm({ title: t('away.remove'), message: `${h.fullNameOf(a.user_id)} · ${day(a.starts_on)} – ${day(a.ends_on)}` }))) return;
     await h.run(
@@ -65,7 +65,7 @@ export function AwayCard({ h, compact = false }: { h: Household; compact?: boole
           {list.length === 0 && <p className="text-xs text-sky-900/70 dark:text-sky-200/70">{t('away.nobodyAway')}</p>}
         </div>
         <Button size="sm" variant="secondary" className="border-sky-200 dark:border-sky-500/30" disabled={!h.canWrite} onClick={() => setOpen(true)}>
-          {h.isOwner ? t('away.markAway') : t('away.imAway')}
+          {h.isAdmin ? t('away.markAway') : t('away.imAway')}
         </Button>
       </div>
 

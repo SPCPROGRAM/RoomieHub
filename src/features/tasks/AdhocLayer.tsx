@@ -15,6 +15,7 @@ import { useToast } from '@/providers/ToastProvider';
 import { Photo } from '@/features/maintenance/ReportDetailSheet';
 import { AdhocTaskSheet } from './AdhocTaskSheet';
 import { canDeleteTask, completeTask, STATUS_TONE, deleteTask, setTaskStatus, snoozeTask, startTask, takeTask, tasksOf, timezoneOf } from './taskActions';
+import { Discussion } from '@/features/social/Discussion';
 
 /** Screens with the floating "Marcar tarea" button. */
 const FAB_PATHS = ['/', '/chores', '/calendar'];
@@ -189,6 +190,7 @@ function TaskDetailSheet({ h, task, onClose }: { h: Household; task: AdhocTask |
             </Button>
           )}
         </div>
+        <Discussion h={h} entity="adhoc" id={task.id} />
       </div>
     </Sheet>
   );

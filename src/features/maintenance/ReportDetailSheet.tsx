@@ -19,6 +19,7 @@ import { addReportPhotos, MAX_PHOTOS } from './photos';
 import { PhotoButtons } from './PhotoPicker';
 import { PRIORITY_TONE, STATUS_TONE } from './tones';
 import { STATUSES } from './ReportFormSheet';
+import { Discussion } from '@/features/social/Discussion';
 
 
 /** A stored photo (signed URL loaded on demand), optionally removable. */
@@ -193,6 +194,8 @@ export function ReportDetailSheet({ h, report, onClose, onEdit }: { h: Household
           )}
         </section>
         )}
+
+        <Discussion h={h} entity="report" id={report.id} />
 
         <section>
           <h3 className="mb-2 text-sm font-semibold">{t('maintenance.history')}</h3>
