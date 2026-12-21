@@ -848,6 +848,10 @@ const en: Shape<typeof es> = {
       paidByYou: 'The expense is recorded as paid by you and split equally.',
     },
   },
+  charts: {
+    showTable: 'Show as table',
+    showChart: 'Show chart',
+  },
   stats: {
     title: 'Statistics',
     subtitle: 'Calculated from the real data recorded in your home.',

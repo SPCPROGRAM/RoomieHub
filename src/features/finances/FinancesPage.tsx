@@ -157,7 +157,7 @@ export default function FinancesPage() {
             action={
               <div className="flex flex-wrap items-center justify-end gap-1">
               <MonthExport h={h} expenses={shown} title={month === 'all' ? t('finances.allMonths') : monthLabel(month, h.intl)} fileKey={month} balances={balances} />
-              <div className="w-44">
+              <div className="w-52">
                 <Select value={month} onChange={(e) => setMonth(e.target.value)} aria-label={t('finances.filterMonth')} className="h-9 text-sm">
                   <option value="all">{t('finances.allMonths')}</option>
                   {months.map((m) => (
@@ -195,7 +195,7 @@ export default function FinancesPage() {
                         <p className="truncate font-medium">{e.description}</p>
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
                           <span>{formatDate(e.spent_on, h.intl)}</span>
-                          <span>{t('finances.paidByName', { name: h.nameOf(e.paid_by) })}</span>
+                          <span>{e.paid_by === h.userId ? t('finances.youPaid') : t('finances.paidByName', { name: h.nameOf(e.paid_by) })}</span>
                           <CategoryTag category={e.category_id ? h.categoryById.get(e.category_id) : null} />
                           {e.split_mode !== 'equal' && <span>{t(`finances.split.modes.${e.split_mode}`)}</span>}
                           {e.receipt_path && (

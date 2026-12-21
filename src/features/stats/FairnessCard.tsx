@@ -38,7 +38,7 @@ export function FairnessCard({ h }: { h: Household }) {
                   {m && <Avatar name={m.profile.display_name} color={m.profile.avatar_color} size="xs" />}
                   <span className="min-w-0 flex-1 truncate font-medium">{h.fullNameOf(l.userId)}</span>
                   <span className="tabular text-xs text-muted">{t('fairness.points', { count: l.load })}</span>
-                  <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', TONE[l.status])}>{t(`fairness.status.${l.status}`)}</span>
+                  <span className={cn('rounded-full px-2 py-0.5 text-2xs font-semibold', TONE[l.status])}>{t(`fairness.status.${l.status}`)}</span>
                 </div>
                 <div className="h-2 overflow-hidden rounded-full bg-sunken" role="presentation">
                   <div className={cn('h-full rounded-full transition-[width] duration-500', BAR[l.status])} style={{ width: `${(l.load / max) * 100}%` }} />
@@ -83,7 +83,7 @@ export function FairnessCard({ h }: { h: Household }) {
                   <span className="min-w-0 flex-1 truncate">{h.fullNameOf(p.userId)}</span>
                   <span className="tabular text-xs text-muted">{t('streaks.weeks', { count: p.streak })}</span>
                   {p.badges.map((b) => (
-                    <span key={b} className="inline-flex items-center gap-1 rounded-full bg-(--accent-soft) px-2 py-0.5 text-[11px] font-semibold text-(--accent-ink)">
+                    <span key={b} className="inline-flex items-center gap-1 rounded-full bg-(--accent-soft) px-2 py-0.5 text-2xs font-semibold text-(--accent-ink)">
                       <Award className="h-3 w-3" aria-hidden />
                       {t(`streaks.badges.${b}`)}
                     </span>

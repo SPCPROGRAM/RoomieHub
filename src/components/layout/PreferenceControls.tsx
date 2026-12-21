@@ -21,7 +21,7 @@ export function ThemeSwitch({ className }: { className?: string }) {
           aria-checked={theme === value}
           title={label}
           onClick={() => setTheme(value)}
-          className={cn('grid h-8 w-9 place-items-center rounded-lg transition-colors', theme === value ? 'bg-surface text-ink shadow-sm' : 'text-subtle hover:text-ink')}
+          className={cn('grid h-8 w-9 touch:h-11 touch:w-11 place-items-center rounded-lg transition-colors', theme === value ? 'bg-surface text-ink shadow-sm' : 'text-subtle hover:text-ink')}
         >
           <Icon className="h-4 w-4" aria-hidden />
           <span className="sr-only">{label}</span>
@@ -44,7 +44,7 @@ export function LanguageSwitch({ className }: { className?: string }) {
           role="radio"
           aria-checked={language === l}
           onClick={() => setLanguage(l)}
-          className={cn('h-8 rounded-lg px-2.5 text-xs font-semibold uppercase transition-colors', language === l ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink')}
+          className={cn('h-8 touch:h-11 touch:min-w-11 rounded-lg px-2.5 text-xs font-semibold uppercase transition-colors', language === l ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink')}
           title={t(`language.${l}`)}
         >
           {l}

@@ -62,7 +62,7 @@ export function RecurringSection({ h }: { h: Household }) {
                       {r.paused && <span className="ml-2 rounded-full bg-sunken px-2 py-0.5 text-xs font-medium text-muted">{t('finances.recurring.pausedBadge')}</span>}
                     </p>
                     <p className="mt-0.5 text-xs text-muted">
-                      {t(`finances.recurring.every.${r.frequency}`)} · {t('finances.paidByName', { name: h.nameOf(r.paid_by) })} · {t('finances.recurring.people', { count: r.participants.length })}
+                      {t(`finances.recurring.every.${r.frequency}`)} · {r.paid_by === h.userId ? t('finances.youPaid') : t('finances.paidByName', { name: h.nameOf(r.paid_by) })} · {t('finances.recurring.people', { count: r.participants.length })}
                     </p>
                     <p className="mt-0.5 text-xs text-subtle">
                       {next.length > 0 ? t('finances.recurring.next', { dates: next.map((d) => formatDate(d, h.intl)).join(', ') }) : t('finances.recurring.noNext')}

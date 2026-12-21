@@ -10,18 +10,18 @@ export function TourOfferCard() {
   const { showCard, start, dismiss } = useOnboarding();
   if (!showCard) return null;
   return (
-    <Card className="flex items-center gap-3 p-4" data-section="home">
+    <Card className="flex items-start gap-3 p-4" data-section="home">
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-(--accent-soft) text-(--accent-ink)" aria-hidden>
         <Compass className="h-5 w-5" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-[15px] font-semibold">{t('tour.offer.title')}</p>
+        <p className="text-md font-semibold">{t('tour.offer.title')}</p>
         <p className="text-sm text-muted">{t('tour.offer.body')}</p>
+        <Button size="sm" className="mt-3" onClick={start}>
+          {t('tour.offer.start')}
+        </Button>
       </div>
-      <Button size="sm" onClick={start}>
-        {t('tour.offer.start')}
-      </Button>
-      <Button variant="ghost" size="icon" className="h-9 w-9" onClick={dismiss} aria-label={t('tour.offer.dismiss')}>
+      <Button variant="ghost" size="icon" className="-mr-1 -mt-1 h-9 w-9" onClick={dismiss} aria-label={t('tour.offer.dismiss')}>
         <X className="h-4 w-4" />
       </Button>
     </Card>

@@ -844,6 +844,10 @@ const es = {
       paidByYou: 'El gasto queda como pagado por ti y se divide en partes iguales.',
     },
   },
+  charts: {
+    showTable: 'Ver como tabla',
+    showChart: 'Ver gráfico',
+  },
   stats: {
     title: 'Estadísticas',
     subtitle: 'Calculadas con los datos reales registrados en tu hogar.',

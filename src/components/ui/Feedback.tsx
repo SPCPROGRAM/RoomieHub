@@ -29,11 +29,39 @@ export function PageSkeleton() {
   );
 }
 
+/**
+ * v0.7: the drawing behind an empty screen. One scene for the whole app, tinted with the section
+ * colour (--accent), so every empty state looks related; the icon in the middle says which one.
+ */
+function EmptyIllustration({ icon }: { icon: ReactNode }) {
+  return (
+    <div className="relative mb-4 h-28 w-40">
+      <svg viewBox="0 0 160 112" className="absolute inset-0 h-full w-full" aria-hidden focusable="false">
+        <ellipse cx="80" cy="102" rx="46" ry="6" className="fill-ink/5" />
+        <circle cx="80" cy="54" r="44" style={{ fill: 'var(--accent-soft)' }} />
+        <rect x="22" y="30" width="40" height="30" rx="7" transform="rotate(-10 42 45)" className="fill-surface stroke-line" strokeWidth="1.5" />
+        <rect x="28" y="38" width="22" height="3.5" rx="1.75" transform="rotate(-10 42 45)" className="fill-line" />
+        <rect x="28" y="46" width="14" height="3.5" rx="1.75" transform="rotate(-10 42 45)" className="fill-line" />
+        <rect x="100" y="40" width="38" height="28" rx="7" transform="rotate(8 119 54)" className="fill-surface stroke-line" strokeWidth="1.5" />
+        <rect x="106" y="48" width="20" height="3.5" rx="1.75" transform="rotate(8 119 54)" className="fill-line" />
+        <circle cx="128" cy="18" r="3" style={{ fill: 'var(--accent)' }} opacity="0.55" />
+        <circle cx="24" cy="86" r="2.5" style={{ fill: 'var(--accent)' }} opacity="0.4" />
+        <path d="M140 84l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" style={{ fill: 'var(--accent)' }} opacity="0.5" />
+      </svg>
+      <span className="absolute inset-0 m-auto grid h-14 w-14 animate-float place-items-center rounded-2xl bg-surface text-(--accent-ink) shadow-[0_10px_28px_-10px_var(--accent-glow)] ring-1 ring-line">{icon}</span>
+    </div>
+  );
+}
+
 export function EmptyState({ icon, title, hint, action, compact }: { icon: ReactNode; title: ReactNode; hint?: ReactNode; action?: ReactNode; compact?: boolean }) {
   return (
     <div className={cn('flex flex-col items-center text-center', compact ? 'px-4 py-6' : 'px-6 py-12')}>
-      <span className="mb-3 grid h-14 w-14 animate-float place-items-center rounded-2xl bg-(--accent-soft) text-(--accent-ink) shadow-[0_8px_24px_-10px_var(--accent-glow)]">{icon}</span>
-      <p className="text-[15px] font-semibold text-ink">{title}</p>
+      {compact ? (
+        <span className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-(--accent-soft) text-(--accent-ink)">{icon}</span>
+      ) : (
+        <EmptyIllustration icon={icon} />
+      )}
+      <p className="text-md font-semibold text-ink">{title}</p>
       {hint && <p className="mt-1 max-w-sm text-sm text-muted">{hint}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>

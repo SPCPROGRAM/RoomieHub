@@ -337,7 +337,7 @@ export default function SettingsPage() {
                 <Info className="h-4.5 w-4.5" aria-hidden />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[15px] font-semibold">{t('about.title')}</span>
+                <span className="block text-md font-semibold">{t('about.title')}</span>
                 <span className="text-xs text-muted">{t('about.version', { version: APP_VERSION })} · {t('about.whatsNew')}</span>
               </span>
               <ChevronRight className="h-4 w-4 text-subtle" aria-hidden />

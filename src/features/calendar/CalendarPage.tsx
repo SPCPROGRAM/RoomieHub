@@ -148,7 +148,7 @@ export default function CalendarPage() {
           <Button variant="ghost" size="icon" onClick={() => move(-1)} aria-label={t('calendar.previous')}>
             <ChevronLeft className="h-5 w-5" />
           </Button>
-          <h2 className="min-w-44 text-center text-[15px] font-semibold first-letter:uppercase">{title}</h2>
+          <h2 className="min-w-44 text-center text-md font-semibold first-letter:uppercase">{title}</h2>
           <Button variant="ghost" size="icon" onClick={() => move(1)} aria-label={t('calendar.next')}>
             <ChevronRight className="h-5 w-5" />
           </Button>
@@ -172,7 +172,7 @@ export default function CalendarPage() {
           <Card className="overflow-hidden">
             <div className="grid grid-cols-7 border-b border-line bg-sunken/50">
               {weekdayNames.map((w) => (
-                <div key={w} className="py-2 text-center text-[11px] font-semibold uppercase tracking-wider text-subtle">
+                <div key={w} className="py-2 text-center text-2xs font-semibold uppercase tracking-wider text-subtle">
                   {w}
                 </div>
               ))}
@@ -201,14 +201,14 @@ export default function CalendarPage() {
                     </span>
                     <span className="hidden flex-col gap-0.5 sm:flex" aria-hidden>
                       {items.slice(0, 2).map((it) => (
-                        <span key={it.key} className="flex items-center gap-1 truncate text-[11px] text-muted">
+                        <span key={it.key} className="flex items-center gap-1 truncate text-2xs text-muted">
                           <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', KIND_DOT[kindOf(it)])} />
                           <span className="truncate">{labelOf(it)}</span>
                         </span>
                       ))}
-                      {items.length > 2 && <span className="text-[10px] text-subtle">+{items.length - 2}</span>}
+                      {items.length > 2 && <span className="text-2xs text-subtle">+{items.length - 2}</span>}
                       {nTasks > 0 && (
-                        <span className="flex items-center gap-1 text-[11px] font-medium text-orange-600 dark:text-orange-300">
+                        <span className="flex items-center gap-1 text-2xs font-medium text-orange-600 dark:text-orange-300">
                           <AlarmClock className="h-3 w-3" aria-hidden />
                           {nTasks}
                         </span>

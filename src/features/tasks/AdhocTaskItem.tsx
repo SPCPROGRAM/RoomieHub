@@ -38,7 +38,7 @@ export function AdhocTaskItem({ h, task, showDay = false }: { h: Household; task
           onClick={() => void takeTask(h, task, t)}
           disabled={!h.canWrite}
           aria-label={`${t('tasks.actions.take')}: ${task.title}`}
-          className="pressable grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 border-dashed border-(--accent) text-(--accent-ink) disabled:opacity-50"
+          className="touch-target pressable grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 border-dashed border-(--accent) text-(--accent-ink) disabled:opacity-50"
         >
           <Hand className="h-4 w-4" aria-hidden />
         </button>
@@ -49,14 +49,14 @@ export function AdhocTaskItem({ h, task, showDay = false }: { h: Household; task
           disabled={!open}
           aria-label={`${t('tasks.actions.done')}: ${task.title}`}
           className={cn(
-            'pressable grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 transition-colors disabled:cursor-default',
+            'touch-target pressable grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 transition-colors disabled:cursor-default',
             task.status === 'done' ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-line text-transparent hover:border-(--accent) hover:text-(--accent-ink)',
           )}
         >
           <Check className="h-4 w-4" strokeWidth={3} aria-hidden />
         </button>
       )}
-      <button type="button" onClick={openDetail} className="min-w-0 flex-1 text-left">
+      <button type="button" onClick={openDetail} className="min-h-11 min-w-0 flex-1 text-left">
         <span className={cn('block truncate text-sm font-medium', !open && task.status !== 'done' && 'text-subtle line-through', task.status === 'done' && 'text-muted')}>{task.title}</span>
         <span className="mt-0.5 flex items-center gap-1.5 text-xs text-subtle">
           <Clock className="h-3 w-3" aria-hidden />
@@ -67,7 +67,7 @@ export function AdhocTaskItem({ h, task, showDay = false }: { h: Household; task
         </span>
       </button>
       {member && !available && <Avatar name={member.profile.display_name} color={member.profile.avatar_color} size="sm" />}
-      <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold', STATUS_TONE[status])}>{t(`tasks.status.${status}`)}</span>
+      <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-2xs font-semibold', STATUS_TONE[status])}>{t(`tasks.status.${status}`)}</span>
     </li>
   );
 }

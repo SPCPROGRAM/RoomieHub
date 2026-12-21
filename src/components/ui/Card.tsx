@@ -11,7 +11,7 @@ export function CardHeader({ title, subtitle, icon, action, className }: { title
       <div className="flex min-w-0 items-center gap-3">
         {icon && <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-(--accent-soft) text-(--accent-ink)">{icon}</span>}
         <div className="min-w-0">
-          <h2 className="truncate text-[15px] font-semibold tracking-tight text-ink">{title}</h2>
+          <h2 className="truncate text-md font-semibold tracking-tight text-ink">{title}</h2>
           {subtitle && <p className="mt-0.5 truncate text-xs text-muted">{subtitle}</p>}
         </div>
       </div>
