@@ -18,6 +18,8 @@ import type {
   MemberAbsence,
   NewAssignment,
   PaletteColor,
+  RecurringExpense,
+  SplitMode,
   Profile,
   ReportPriority,
   ReportStatus,
@@ -42,6 +44,7 @@ export const TABLE_PARTS: Readonly<Record<string, readonly PartKey[]>> = {
   chore_completions: ['completions', 'assignments'],
   expenses: ['expenses', 'shares'],
   settlements: ['settlements'],
+  recurring_expenses: ['recurring'],
   calendar_events: ['events'],
   shopping_items: ['shopping'],
   maintenance_reports: ['reports'],
@@ -106,7 +109,14 @@ export interface ExpenseInput {
   participants: UUID[];
   notes: string | null;
   maintenance_report_id: UUID | null;
+  /** v0.7: how it is shared (default equal) and what was entered per participant, same order. */
+  split_mode?: SplitMode;
+  weights?: number[] | null;
+  receipt_path?: string | null;
 }
+
+/** A recurring expense template (v0.7). */
+export type RecurringInput = Pick<RecurringExpense, 'description' | 'amount' | 'paid_by' | 'category_id' | 'split_mode' | 'participants' | 'weights' | 'frequency' | 'anchor_on'>;
 
 export interface SettlementInput {
   from_user: UUID;
@@ -190,7 +200,7 @@ export interface Repository {
 
   // categories
   createCategory(apartmentId: UUID, input: { scope: CategoryScope; name: string; color: PaletteColor }): Promise<Category>;
-  updateCategory(id: UUID, patch: { name?: string; color?: PaletteColor }): Promise<void>;
+  updateCategory(id: UUID, patch: { name?: string; color?: PaletteColor; monthly_budget?: number | null }): Promise<void>;
   deleteCategory(id: UUID): Promise<void>;
 
   // chores & rotation
@@ -252,6 +262,13 @@ export interface Repository {
   deleteExpense(id: UUID): Promise<void>;
   createSettlement(apartmentId: UUID, input: SettlementInput): Promise<void>;
   deleteSettlement(id: UUID): Promise<void>;
+  /** The receiver confirms (or rejects) a payment noted by someone else (v0.7). */
+  respondSettlement(id: UUID, accept: boolean): Promise<void>;
+  createRecurring(apartmentId: UUID, input: RecurringInput): Promise<void>;
+  updateRecurring(id: UUID, patch: Partial<RecurringInput> & { paused?: boolean }): Promise<void>;
+  deleteRecurring(id: UUID): Promise<void>;
+  /** Create the recurring expenses that are due; returns how many were created. */
+  generateRecurring(apartmentId: UUID): Promise<number>;
 
   // calendar
   createEvent(apartmentId: UUID, input: EventInput): Promise<void>;

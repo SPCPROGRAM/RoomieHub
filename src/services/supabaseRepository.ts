@@ -24,13 +24,14 @@ import type {
   Reaction,
   ReactionEmoji,
   RotationSettings,
+  RecurringExpense,
   Settlement,
   ShoppingItem,
   Snapshot,
   UUID,
 } from '@/domain/types';
 import { getSupabase } from '@/lib/supabase';
-import { partsForTables, type PartKey, type Repository, type SessionUser } from './repository';
+import { partsForTables, type PartKey, type RecurringInput, type Repository, type SessionUser } from './repository';
 
 const PAGE = 1000;
 const PHOTO_BUCKET = 'maintenance-photos';
@@ -41,6 +42,7 @@ const REALTIME_TABLES = [
   'chore_completions',
   'expenses',
   'settlements',
+  'recurring_expenses',
   'calendar_events',
   'shopping_items',
   'maintenance_reports',
@@ -223,14 +225,14 @@ export class SupabaseRepository implements Repository {
     const tolerant = <T,>(q: PromiseLike<{ data: unknown; error: PostgrestError | null }>) => Promise.resolve(q).then((r) => (r.error ? [] : (r.data as T[])));
     return {
       members: async () => (await byApt('apartment_members', '*, profile:profiles(id, display_name, avatar_color)').order('joined_at').then(check)) as unknown as Member[],
-      categories: async () => (await byApt('categories').order('name').then(check)) as unknown as Category[],
+      categories: async () => ((await byApt('categories').order('name').then(check)) as unknown as Row[]).map((c) => ({ ...c, monthly_budget: toNum(c.monthly_budget) })) as unknown as Category[],
       chores: async () => (await byApt('chores').order('created_at').then(check)) as unknown as Chore[],
       assignments: async () => (await fetchAll((f, t) => byApt('chore_assignments').order('week_start', { ascending: false }).order('id').range(f, t))) as unknown as ChoreAssignment[],
       completions: async () => (await fetchAll((f, t) => byApt('chore_completions').order('completed_at', { ascending: false }).order('id').range(f, t))) as unknown as ChoreCompletion[],
       expenses: async () =>
         ((await fetchAll((f, t) => byApt('expenses').order('spent_on', { ascending: false }).order('id').range(f, t))) as unknown as Row[]).map((e) => ({ ...e, amount: Number(e.amount) })) as unknown as Expense[],
       shares: async () =>
-        ((await fetchAll((f, t) => byApt('expense_shares').order('expense_id').order('user_id').range(f, t))) as unknown as Row[]).map((s) => ({ ...s, amount: Number(s.amount) })) as unknown as ExpenseShare[],
+        ((await fetchAll((f, t) => byApt('expense_shares').order('expense_id').order('user_id').range(f, t))) as unknown as Row[]).map((s) => ({ ...s, amount: Number(s.amount), weight: toNum(s.weight) })) as unknown as ExpenseShare[],
       settlements: async () =>
         ((await fetchAll((f, t) => byApt('settlements').order('settled_on', { ascending: false }).order('id').range(f, t))) as unknown as Row[]).map((s) => ({ ...s, amount: Number(s.amount) })) as unknown as Settlement[],
       events: async () =>
@@ -241,6 +243,12 @@ export class SupabaseRepository implements Repository {
           quantity: Number(s.quantity),
           estimated_price: toNum(s.estimated_price),
         })) as unknown as ShoppingItem[],
+      recurring: async () =>
+        (await tolerant<Row>(byApt('recurring_expenses').order('next_on'))).map((r) => ({
+          ...r,
+          amount: Number(r.amount),
+          weights: Array.isArray(r.weights) ? (r.weights as unknown[]).map(Number) : null,
+        })) as unknown as RecurringExpense[],
       reports: async () => (await byApt('maintenance_reports').order('created_at', { ascending: false }).then(check)) as unknown as MaintenanceReport[],
       activity: async () => (await byApt('activity_logs').order('created_at', { ascending: false }).limit(300).then(check)) as unknown as ActivityLog[],
       // recent and future absences only
@@ -468,17 +476,20 @@ export class SupabaseRepository implements Repository {
       p_amount: input.amount,
       p_paid_by: input.paid_by,
       p_spent_on: input.spent_on,
-      p_participants: input.participants,
+      p_mode: input.split_mode ?? 'equal',
+      p_users: input.participants,
+      p_weights: (input.split_mode ?? 'equal') === 'equal' ? null : (input.weights ?? null),
       p_category: input.category_id,
       p_notes: input.notes,
       p_maintenance_report: input.maintenance_report_id,
+      p_receipt_path: input.receipt_path ?? null,
     };
   }
   async createExpense(apartmentId: UUID, input: Parameters<Repository['createExpense']>[1]) {
-    return check(await this.sb.rpc('create_expense', { p_apartment: apartmentId, ...this.expenseArgs(input) })) as UUID;
+    return check(await this.sb.rpc('create_expense_split', { p_apartment: apartmentId, ...this.expenseArgs(input) })) as UUID;
   }
   async updateExpense(id: UUID, input: Parameters<Repository['updateExpense']>[1]) {
-    check(await this.sb.rpc('update_expense', { p_expense: id, ...this.expenseArgs(input) }));
+    check(await this.sb.rpc('update_expense_split', { p_expense: id, ...this.expenseArgs(input) }));
   }
   async deleteExpense(id: UUID) {
     check(await this.sb.from('expenses').delete().eq('id', id));
@@ -488,6 +499,22 @@ export class SupabaseRepository implements Repository {
   }
   async deleteSettlement(id: UUID) {
     check(await this.sb.from('settlements').delete().eq('id', id));
+  }
+  async respondSettlement(id: UUID, accept: boolean) {
+    check(await this.sb.rpc('respond_settlement', { p_settlement: id, p_accept: accept }));
+  }
+  async createRecurring(apartmentId: UUID, input: RecurringInput) {
+    // next_on is set by the database from anchor_on
+    check(await this.sb.from('recurring_expenses').insert({ apartment_id: apartmentId, ...input, next_on: input.anchor_on }));
+  }
+  async updateRecurring(id: UUID, patch: Partial<RecurringInput> & { paused?: boolean }) {
+    check(await this.sb.from('recurring_expenses').update(patch).eq('id', id));
+  }
+  async deleteRecurring(id: UUID) {
+    check(await this.sb.from('recurring_expenses').delete().eq('id', id));
+  }
+  async generateRecurring(apartmentId: UUID) {
+    return Number(check(await this.sb.rpc('generate_recurring_expenses', { p_apartment: apartmentId })) ?? 0);
   }
 
   // ---------------------------------------------------------------- calendar

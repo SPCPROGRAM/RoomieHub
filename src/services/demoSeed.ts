@@ -6,6 +6,7 @@ import { addDays, dateInZone, startOfWeek, todayISO, zonedTimeToISO } from '@/do
 import { splitEqually } from '@/domain/money';
 import { generateWeekAssignments } from '@/domain/rotation';
 import type {
+  RecurringExpense,
   Comment,
   Reaction,
   ActivityLog,
@@ -57,6 +58,8 @@ export interface DemoDB {
   reports: MaintenanceReport[];
   /** Added in v0.6; demo data saved before has none. */
   absences?: MemberAbsence[];
+  /** Recurring expenses (v0.7). */
+  recurring?: RecurringExpense[];
   /** Added in v0.6 too. */
   nudges?: ChoreNudge[];
   notes?: HouseNote[];

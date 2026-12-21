@@ -347,3 +347,19 @@
 .safe-top {
   padding-top: env(safe-area-inset-top);
 }
+
+/* Month export (v0.7): only the print view is printed; on screen it is never shown. */
+#rh-print {
+  display: none;
+}
+@media print {
+  body > *:not(#rh-print) {
+    display: none !important;
+  }
+  body {
+    background: #fff !important;
+  }
+  #rh-print {
+    display: block;
+  }
+}

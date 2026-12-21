@@ -3,14 +3,14 @@
  * It reproduces the server rules (equal split, completion sync, activity log, invitations)
  * so the whole app can be explored without a Supabase project. Nothing here is sent anywhere.
  */
-import { startOfWeek, todayISO } from '@/domain/dates';
-import { splitEqually } from '@/domain/money';
-import type { ActivityLog, AdhocTask, Apartment, Category, Comment, CommentEntity, HouseNote, Invitation, Member, MemberAbsence, PaletteColor, ReactionEmoji, Snapshot, UUID } from '@/domain/types';
+import { addDays, dateInZone, startOfWeek, todayISO } from '@/domain/dates';
+import { occurrenceOn, splitWeighted, type SplitEntry } from '@/domain/money';
+import type { ActivityLog, AdhocTask, Apartment, Category, SplitMode, Comment, CommentEntity, HouseNote, Invitation, Member, MemberAbsence, PaletteColor, ReactionEmoji, Snapshot, UUID } from '@/domain/types';
 import { REACTION_EMOJIS } from '@/domain/types';
 import { newId, newInviteCode } from '@/lib/id';
 import { createDemoDB, DEMO_USERS, type DemoDB } from './demoSeed';
 import { AppError } from './errors';
-import type { Repository, SessionUser } from './repository';
+import type { RecurringInput, Repository, SessionUser } from './repository';
 
 const DB_KEY = 'rh.demo.db';
 /** Colour order for newcomers (matches the assign_member_color trigger). */
@@ -394,6 +394,7 @@ export class DemoRepository implements Repository {
       absences: of(this.db.absences ?? []).sort((a, b) => a.starts_on.localeCompare(b.starts_on)),
       nudges: of(this.db.nudges ?? []),
       adhoc: of(this.db.adhoc ?? []).sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at)),
+      recurring: of(this.db.recurring ?? []).sort((a, b) => a.next_on.localeCompare(b.next_on)),
       comments: of(this.db.comments ?? []).sort((a, b) => a.created_at.localeCompare(b.created_at)),
       reactions: of(this.db.reactions ?? []),
       notes: of(this.db.notes ?? []).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.created_at.localeCompare(a.created_at)),
@@ -567,11 +568,23 @@ export class DemoRepository implements Repository {
   }
 
   // ---------------------------------------------------------------- finances
-  private writeShares(expenseId: UUID, apartmentId: UUID, amount: number, participants: UUID[]) {
+  /** Same rules and rounding as public.split_weighted (v0.7). */
+  private split(amount: number, mode: SplitMode, participants: UUID[], weights: number[] | null | undefined) {
+    const entries: SplitEntry[] = participants.map((userId, i) => ({ userId, weight: weights?.[i] ?? 0 }));
+    if (mode !== 'equal' && weights?.length !== participants.length) throw new AppError('invalid_split');
+    try {
+      return splitWeighted(amount, mode, entries);
+    } catch (e) {
+      throw new AppError(e instanceof RangeError ? e.message : 'invalid_split');
+    }
+  }
+
+  private writeShares(expenseId: UUID, apartmentId: UUID, amount: number, participants: UUID[], mode: SplitMode = 'equal', weights: number[] | null = null) {
     const active = new Set(this.db.members.filter((m) => m.apartment_id === apartmentId).map((m) => m.user_id));
     if (participants.some((p) => !active.has(p))) throw new AppError('reference');
+    const parts = this.split(amount, mode, participants, weights);
     this.db.shares = this.db.shares.filter((s) => s.expense_id !== expenseId);
-    for (const s of splitEqually(amount, participants)) this.db.shares.push({ expense_id: expenseId, apartment_id: apartmentId, user_id: s.userId, amount: s.amount });
+    for (const s of parts) this.db.shares.push({ expense_id: expenseId, apartment_id: apartmentId, user_id: s.userId, amount: s.amount, weight: s.weight });
   }
 
   async createExpense(apartmentId: UUID, input: Parameters<Repository['createExpense']>[1]) {
@@ -579,9 +592,9 @@ export class DemoRepository implements Repository {
     this.requireModule(apartmentId, 'finances');
     if (input.participants.length === 0) throw new AppError('participants_required');
     const ts = nowIso();
-    const { participants, ...fields } = input;
-    const e = { id: newId(), apartment_id: apartmentId, ...fields, split_mode: 'equal' as const, created_by: this.uid(), created_at: ts, updated_at: ts };
-    this.writeShares(e.id, apartmentId, e.amount, participants);
+    const { participants, weights, split_mode = 'equal', receipt_path = null, ...fields } = input;
+    const e = { id: newId(), apartment_id: apartmentId, ...fields, split_mode, receipt_path, created_by: this.uid(), created_at: ts, updated_at: ts };
+    this.writeShares(e.id, apartmentId, e.amount, participants, split_mode, weights ?? null);
     this.db.expenses.push(e);
     this.log(apartmentId, 'expense', e.id, 'created', e.description);
     this.commit();
@@ -593,10 +606,10 @@ export class DemoRepository implements Repository {
     this.requireMember(e.apartment_id);
     this.requireModule(e.apartment_id, 'finances');
     if (input.participants.length === 0) throw new AppError('participants_required');
-    const { participants, ...fields } = input;
+    const { participants, weights, split_mode = 'equal', receipt_path = null, ...fields } = input;
     const changes = this.diff(e, fields);
-    this.writeShares(id, e.apartment_id, input.amount, participants);
-    Object.assign(e, fields, { updated_at: nowIso() });
+    this.writeShares(id, e.apartment_id, input.amount, participants, split_mode, weights ?? null);
+    Object.assign(e, fields, { split_mode, receipt_path, updated_at: nowIso() });
     if (changes) this.log(e.apartment_id, 'expense', id, 'updated', e.description, changes);
     this.commit();
   }
@@ -615,7 +628,10 @@ export class DemoRepository implements Repository {
     this.requireMember(apartmentId);
     this.requireModule(apartmentId, 'finances');
     if (input.from_user === input.to_user) throw new AppError('constraint');
-    const s = { id: newId(), apartment_id: apartmentId, ...input, created_by: this.uid(), created_at: nowIso() };
+    // v0.7: the receiver noting it is confirmed; anyone else waits for the receiver
+    const confirmed = this.uid() === input.to_user;
+    const ts = nowIso();
+    const s = { id: newId(), apartment_id: apartmentId, ...input, created_by: this.uid(), created_at: ts, status: confirmed ? ('confirmed' as const) : ('pending' as const), responded_at: confirmed ? ts : null };
     this.db.settlements.push(s);
     this.log(apartmentId, 'settlement', s.id, 'created', String(s.amount));
     this.commit();
@@ -630,6 +646,87 @@ export class DemoRepository implements Repository {
     this.log(s.apartment_id, 'settlement', id, 'deleted', String(s.amount));
     this.commit();
   }
+  async respondSettlement(id: UUID, accept: boolean) {
+    const s = this.find(this.db.settlements, id);
+    this.requireMember(s.apartment_id);
+    if (s.to_user !== this.uid()) throw new AppError('forbidden');
+    this.requireModule(s.apartment_id, 'finances');
+    if ((s.status ?? 'confirmed') !== 'pending') throw new AppError('not_pending');
+    Object.assign(s, { status: accept ? 'confirmed' : 'rejected', responded_at: nowIso() });
+    this.commit();
+  }
+
+  // ---------------------------------------------------------------- recurring expenses (v0.7)
+  private checkRecurring(apartmentId: UUID, r: RecurringInput) {
+    const active = new Set(this.db.members.filter((m) => m.apartment_id === apartmentId).map((m) => m.user_id));
+    if (!active.has(r.paid_by) || r.participants.some((p) => !active.has(p))) throw new AppError('reference');
+    if ((r.split_mode === 'equal') !== (r.weights === null)) throw new AppError('invalid_split');
+    this.split(r.amount, r.split_mode, r.participants, r.weights);
+  }
+
+  async createRecurring(apartmentId: UUID, input: RecurringInput) {
+    this.requireMember(apartmentId);
+    this.requireModule(apartmentId, 'finances');
+    this.checkRecurring(apartmentId, input);
+    const today = todayISO();
+    if (input.anchor_on < addDays(today, -31)) throw new AppError('invalid_start');
+    const ts = nowIso();
+    (this.db.recurring ??= []).push({ id: newId(), apartment_id: apartmentId, ...input, cycles: 0, next_on: input.anchor_on, paused: false, created_by: this.uid(), created_at: ts, updated_at: ts });
+    this.commit();
+  }
+
+  async updateRecurring(id: UUID, patch: Partial<RecurringInput> & { paused?: boolean }) {
+    const r = this.find(this.db.recurring ?? [], id);
+    this.requireMember(r.apartment_id);
+    this.requireModule(r.apartment_id, 'finances');
+    const next = { ...r, ...patch };
+    this.checkRecurring(r.apartment_id, next);
+    if (next.anchor_on !== r.anchor_on || next.frequency !== r.frequency) {
+      if (next.anchor_on < todayISO()) throw new AppError('invalid_start');
+      Object.assign(next, { cycles: 0, next_on: next.anchor_on });
+    }
+    Object.assign(r, next, { updated_at: nowIso() });
+    this.commit();
+  }
+
+  async deleteRecurring(id: UUID) {
+    const r = this.find(this.db.recurring ?? [], id);
+    this.requireMember(r.apartment_id);
+    this.requireModule(r.apartment_id, 'finances');
+    this.db.recurring = (this.db.recurring ?? []).filter((x) => x.id !== id);
+    this.commit();
+  }
+
+  /** Like public.generate_recurring_expenses: due dates in the apartment's zone, once each, pause if someone left. */
+  async generateRecurring(apartmentId: UUID) {
+    this.requireMember(apartmentId);
+    const apt = this.find(this.db.apartments, apartmentId);
+    if (apt.finances_enabled !== true) return 0;
+    const today = dateInZone(new Date(), apt.timezone);
+    const active = new Set(this.db.members.filter((m) => m.apartment_id === apartmentId && m.left_at === null).map((m) => m.user_id));
+    let created = 0;
+    for (const r of (this.db.recurring ?? []).filter((x) => x.apartment_id === apartmentId && !x.paused && x.next_on <= today)) {
+      for (let guard = 0; r.next_on <= today && guard < 24; guard++) {
+        if (!active.has(r.paid_by) || r.participants.some((p) => !active.has(p))) {
+          r.paused = true;
+          break;
+        }
+        if (!this.db.expenses.some((e) => e.recurring_id === r.id && e.occurrence_on === r.next_on)) {
+          const ts = nowIso();
+          const e = { id: newId(), apartment_id: apartmentId, description: r.description, amount: r.amount, category_id: r.category_id, paid_by: r.paid_by, spent_on: r.next_on, split_mode: r.split_mode, notes: null, maintenance_report_id: null, receipt_path: null, recurring_id: r.id, occurrence_on: r.next_on, created_by: this.uid(), created_at: ts, updated_at: ts };
+          this.writeShares(e.id, apartmentId, e.amount, r.participants, r.split_mode, r.weights);
+          this.db.expenses.push(e);
+          this.log(apartmentId, 'expense', e.id, 'created', e.description);
+          created++;
+        }
+        r.cycles += 1;
+        r.next_on = occurrenceOn(r.anchor_on, r.frequency, r.cycles);
+      }
+    }
+    this.commit();
+    return created;
+  }
+
 
   // ---------------------------------------------------------------- calendar
   async createEvent(apartmentId: UUID, input: Parameters<Repository['createEvent']>[1]) {

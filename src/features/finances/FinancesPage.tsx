@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { ArrowRight, HandCoins, Pencil, Plus, Receipt, Trash2, Wallet } from 'lucide-react';
+import { ArrowRight, Check, Clock, HandCoins, Paperclip, Pencil, Plus, Receipt, Search, Trash2, Wallet, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { CategoryTag } from '@/components/shared/CategoryTag';
@@ -9,18 +9,22 @@ import { Button } from '@/components/ui/Button';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/Feedback';
-import { Select } from '@/components/ui/Field';
+import { Input, Select } from '@/components/ui/Field';
 import { Segmented } from '@/components/ui/Segmented';
 import { formatDate, monthKey, todayISO } from '@/domain/dates';
-import { computeBalances, suggestSettlements, type Transfer } from '@/domain/money';
+import { balanceSummary, computeBalances, suggestSettlements, type Transfer } from '@/domain/money';
 import { expensesInMonth } from '@/domain/stats';
 import type { Expense } from '@/domain/types';
 import { useHousehold } from '@/hooks/useHousehold';
 import { cn } from '@/lib/cn';
+import { BudgetBars } from './BudgetBars';
 import { ExpenseFormSheet, type ExpenseDraft } from './ExpenseFormSheet';
+import { MonthExport } from './MonthExport';
+import { RecurringSection } from './RecurringSection';
 import { SettlementFormSheet } from './SettlementFormSheet';
 
-type Tab = 'expenses' | 'balances' | 'settlements';
+type Tab = 'expenses' | 'balances' | 'settlements' | 'recurring';
+type Sort = 'amount' | 'name';
 
 function monthLabel(month: string, intl: string) {
   return new Intl.DateTimeFormat(intl, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`));
@@ -38,6 +42,8 @@ export default function FinancesPage() {
   const [draft, setDraft] = useState<ExpenseDraft | undefined>();
   const [settleOpen, setSettleOpen] = useState(false);
   const [suggestion, setSuggestion] = useState<Transfer | null>(null);
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<Sort>('amount');
 
   // deep links: /finances?new=1 (PWA shortcut) and ?report=<id>&amount=… from repairs
   useEffect(() => {
@@ -66,6 +72,20 @@ export default function FinancesPage() {
   const myShare = h.snap.shares.filter((s) => s.user_id === h.userId && shownIds.has(s.expense_id)).reduce((s, x) => s + x.amount, 0);
   const myPaid = shown.filter((e) => e.paid_by === h.userId).reduce((s, e) => s + e.amount, 0);
   const myBalance = balances.get(h.userId) ?? 0;
+  const mine = balanceSummary(myBalance);
+  // payments someone says they made to me, waiting for me to confirm (v0.7)
+  const toConfirm = h.snap.settlements.filter((s) => s.status === 'pending' && s.to_user === h.userId).length;
+  const respond = (id: string, accept: boolean) =>
+    h.run((repo) => repo.respondSettlement(id, accept), { success: t(accept ? 'finances.pending.accepted' : 'finances.pending.rejected') });
+  const needle = query.trim().toLocaleLowerCase();
+  const balanceRows = h.snap.members
+    .filter((m) => m.left_at === null || (balances.get(m.user_id) ?? 0) !== 0)
+    .filter((m) => !needle || h.fullNameOf(m.user_id).toLocaleLowerCase().includes(needle))
+    .sort((a, b) =>
+      sort === 'amount'
+        ? Math.abs(balances.get(b.user_id) ?? 0) - Math.abs(balances.get(a.user_id) ?? 0) || h.fullNameOf(a.user_id).localeCompare(h.fullNameOf(b.user_id))
+        : h.fullNameOf(a.user_id).localeCompare(h.fullNameOf(b.user_id)),
+    );
 
   const openNew = () => {
     setEditing(null);
@@ -125,7 +145,8 @@ export default function FinancesPage() {
         options={[
           { value: 'expenses', label: t('finances.expenses') },
           { value: 'balances', label: t('finances.balances') },
-          { value: 'settlements', label: t('finances.settlements'), count: h.snap.settlements.length },
+          { value: 'settlements', label: t('finances.settlements'), count: toConfirm || h.snap.settlements.length },
+          { value: 'recurring', label: t('finances.recurring.tab'), count: h.snap.recurring?.length ?? 0 },
         ]}
       />
 
@@ -134,6 +155,8 @@ export default function FinancesPage() {
           <CardHeader
             title={month === 'all' ? t('finances.allMonths') : t('finances.monthOf', { month: monthLabel(month, h.intl) })}
             action={
+              <div className="flex flex-wrap items-center justify-end gap-1">
+              <MonthExport h={h} expenses={shown} title={month === 'all' ? t('finances.allMonths') : monthLabel(month, h.intl)} fileKey={month} balances={balances} />
               <div className="w-44">
                 <Select value={month} onChange={(e) => setMonth(e.target.value)} aria-label={t('finances.filterMonth')} className="h-9 text-sm">
                   <option value="all">{t('finances.allMonths')}</option>
@@ -144,9 +167,11 @@ export default function FinancesPage() {
                   ))}
                 </Select>
               </div>
+              </div>
             }
           />
           <CardBody>
+            {month !== 'all' && <BudgetBars h={h} expenses={shown} />}
             {shown.length === 0 ? (
               <EmptyState
                 icon={<Receipt className="h-6 w-6" />}
@@ -162,7 +187,7 @@ export default function FinancesPage() {
               <ul className="divide-y divide-line">
                 {shown.map((e) => {
                   const payer = h.memberById.get(e.paid_by);
-                  const mine = h.snap.shares.find((s) => s.expense_id === e.id && s.user_id === h.userId)?.amount;
+                  const myPart = h.snap.shares.find((s) => s.expense_id === e.id && s.user_id === h.userId)?.amount;
                   return (
                     <li key={e.id} className="group flex items-center gap-3 py-3">
                       {payer && <Avatar name={payer.profile.display_name} color={payer.profile.avatar_color} size="md" />}
@@ -172,11 +197,18 @@ export default function FinancesPage() {
                           <span>{formatDate(e.spent_on, h.intl)}</span>
                           <span>{t('finances.paidByName', { name: h.nameOf(e.paid_by) })}</span>
                           <CategoryTag category={e.category_id ? h.categoryById.get(e.category_id) : null} />
+                          {e.split_mode !== 'equal' && <span>{t(`finances.split.modes.${e.split_mode}`)}</span>}
+                          {e.receipt_path && (
+                            <span className="inline-flex items-center gap-1">
+                              <Paperclip className="h-3 w-3" aria-hidden />
+                              {t('finances.receipt')}
+                            </span>
+                          )}
                         </div>
                       </div>
                       <div className="text-right">
                         <p className="tabular font-semibold">{h.money(e.amount)}</p>
-                        {mine !== undefined && <p className="tabular text-xs text-subtle">{t('finances.yourShare')}: {h.money(mine)}</p>}
+                        {myPart !== undefined && <p className="tabular text-xs text-subtle">{t('finances.yourShare')}: {h.money(myPart)}</p>}
                       </div>
                       <div className="flex gap-0.5 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 sm:focus-within:opacity-100">
                         <Button variant="ghost" size="icon" className="h-8 w-8" disabled={!h.canWrite} onClick={() => { setEditing(e); setDraft(undefined); setExpenseOpen(true); }} aria-label={t('common.edit')}>
@@ -197,12 +229,34 @@ export default function FinancesPage() {
 
       {tab === 'balances' && (
         <div className="grid gap-5 lg:grid-cols-2">
+          <div className="grid grid-cols-2 gap-3 lg:col-span-2">
+            <Card className="p-4">
+              <p className="text-xs font-medium text-muted">{t('dashboard.youOwe')}</p>
+              <p className={cn('tabular mt-1 text-xl font-semibold', mine.owe > 0 && 'text-rose-600 dark:text-rose-400')}>{h.money(mine.owe)}</p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-xs font-medium text-muted">{t('dashboard.owedToYou')}</p>
+              <p className={cn('tabular mt-1 text-xl font-semibold', mine.owed > 0 && 'text-emerald-600 dark:text-emerald-400')}>{h.money(mine.owed)}</p>
+            </Card>
+          </div>
           <Card>
             <CardHeader title={t('finances.balances')} icon={<Wallet className="h-4.5 w-4.5" />} />
             <CardBody>
+              {h.snap.members.length > 5 && (
+                <div className="mb-4 flex gap-2">
+                  <div className="relative min-w-0 flex-1">
+                    <Search className="pointer-events-none absolute inset-y-0 left-3 my-auto h-4 w-4 text-subtle" aria-hidden />
+                    <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('finances.searchName')} aria-label={t('finances.searchName')} className="pl-9" />
+                  </div>
+                  <Select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label={t('finances.sortBy')} className="w-36">
+                    <option value="amount">{t('finances.sort.amount')}</option>
+                    <option value="name">{t('finances.sort.name')}</option>
+                  </Select>
+                </div>
+              )}
+              {balanceRows.length === 0 && <p className="text-sm text-muted">{t('finances.noMatch')}</p>}
               <ul className="space-y-3">
-                {h.snap.members
-                  .filter((m) => m.left_at === null || (balances.get(m.user_id) ?? 0) !== 0)
+                {balanceRows
                   .map((m) => {
                     const b = balances.get(m.user_id) ?? 0;
                     return (
@@ -250,9 +304,12 @@ export default function FinancesPage() {
         </div>
       )}
 
+      {tab === 'recurring' && <RecurringSection h={h} />}
+
       {tab === 'settlements' && (
         <Card>
           <CardBody>
+            {toConfirm > 0 && <p className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">{t('finances.pending.toConfirm', { count: toConfirm })}</p>}
             {h.snap.settlements.length === 0 ? (
               <EmptyState compact icon={<HandCoins className="h-5 w-5" />} title={t('finances.noSettlements')} />
             ) : (
@@ -272,6 +329,23 @@ export default function FinancesPage() {
                       </p>
                     </div>
                     <span className="tabular font-semibold">{h.money(s.amount)}</span>
+                    {s.status === 'pending' && s.to_user !== h.userId && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+                        <Clock className="h-3 w-3" aria-hidden />
+                        {t('finances.pending.badge')}
+                      </span>
+                    )}
+                    {s.status === 'rejected' && <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-medium text-rose-800 dark:bg-rose-500/15 dark:text-rose-300">{t('finances.pending.rejectedBadge')}</span>}
+                    {s.status === 'pending' && s.to_user === h.userId && (
+                      <span className="flex gap-1">
+                        <Button size="sm" variant="soft" icon={<Check className="h-4 w-4" />} disabled={!h.canWrite} onClick={() => void respond(s.id, true)}>
+                          {t('finances.pending.accept')}
+                        </Button>
+                        <Button size="sm" variant="ghost" icon={<X className="h-4 w-4" />} disabled={!h.canWrite} onClick={() => void respond(s.id, false)}>
+                          {t('finances.pending.reject')}
+                        </Button>
+                      </span>
+                    )}
                     {s.created_by === h.userId && (
                       <Button
                         variant="ghost"
