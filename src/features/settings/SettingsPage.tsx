@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Building2, ChevronRight, Crown, Info, KeyRound, LogOut, Palette, Trash2, UserMinus, UserRound, Users } from 'lucide-react';
+import { Building2, ChevronRight, Crown, Info, KeyRound, LogOut, Palette, ShieldCheck, ShieldOff, Trash2, UserMinus, UserRound, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { APP_VERSION } from '@/config/changelog';
@@ -139,11 +139,31 @@ function MembersCard() {
                 <span className="block truncate font-medium">{m.profile.display_name}</span>
                 <span className="text-xs text-muted">{m.user_id === h.userId ? t('common.you') : ''}</span>
               </span>
-              <Badge tone={m.role === 'owner' ? 'brand' : 'neutral'} icon={m.role === 'owner' ? <Crown className="h-3 w-3" /> : undefined}>
-                {m.role === 'owner' ? t('settings.owner') : t('settings.memberRole')}
+              <Badge
+                tone={m.role === 'owner' ? 'brand' : m.role === 'admin' ? 'violet' : 'neutral'}
+                icon={m.role === 'owner' ? <Crown className="h-3 w-3" /> : m.role === 'admin' ? <ShieldCheck className="h-3 w-3" /> : undefined}
+              >
+                {m.role === 'owner' ? t('settings.owner') : m.role === 'admin' ? t('settings.adminRole') : t('settings.memberRole')}
               </Badge>
               {h.isOwner && m.user_id !== h.userId && (
                 <div className="flex gap-0.5">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8"
+                    title={m.role === 'admin' ? t('settings.removeAdmin') : t('settings.makeAdmin')}
+                    aria-label={m.role === 'admin' ? t('settings.removeAdmin') : t('settings.makeAdmin')}
+                    disabled={!h.canWrite}
+                    onClick={() => {
+                      const role = m.role === 'admin' ? 'member' : 'admin';
+                      const name = m.profile.display_name;
+                      void h.run((repo) => repo.setMemberRole(h.snap.apartment.id, m.user_id, role), {
+                        success: role === 'admin' ? t('settings.adminMade', { name }) : t('settings.adminRemoved', { name }),
+                      });
+                    }}
+                  >
+                    {m.role === 'admin' ? <ShieldOff className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
+                  </Button>
                   <Button
                     variant="ghost"
                     size="icon"
@@ -179,6 +199,7 @@ function MembersCard() {
             </li>
           ))}
         </ul>
+        {h.activeMembers.length > 2 && <p className="mt-3 text-xs text-muted">{t('settings.rolesHint')}</p>}
       </CardBody>
     </Card>
   );

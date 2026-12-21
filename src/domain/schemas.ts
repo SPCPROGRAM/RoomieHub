@@ -83,6 +83,8 @@ export const choreSchema = z.object({
   participantIds: z.array(z.string()),
   dueWeekday: z.string().regex(/^[1-7]$/, 'validation.required'),
   effort: z.string().regex(/^[1-5]$/, 'validation.required'),
+  /** Steps, one per line (at most 12 are kept). */
+  checklist: z.string().max(1200).optional(),
 })
   .refine((v) => v.frequency !== 'custom_days' || v.scheduleDays.length > 0, { path: ['scheduleDays'], message: 'validation.pickDays' })
   .refine((v) => v.rotationMode !== 'fixed' || v.fixedAssigneeId !== '', { path: ['fixedAssigneeId'], message: 'validation.pickPerson' })

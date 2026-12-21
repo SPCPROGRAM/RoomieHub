@@ -6,6 +6,7 @@ import { Alert } from '@/components/ui/Feedback';
 import { Field, Input, Select, Textarea, Toggle } from '@/components/ui/Field';
 import { Segmented } from '@/components/ui/Segmented';
 import { Sheet } from '@/components/ui/Sheet';
+import { isAway } from '@/domain/absences';
 import { choreSuggestions, conflictsWith, quickTimes, suggestLink } from '@/domain/adhoc';
 import { dateInZone, formatDate, formatTimeInZone, timeInZone, zonedTimeToISO } from '@/domain/dates';
 import type { Chore, UUID } from '@/domain/types';
@@ -75,6 +76,8 @@ export function AdhocTaskSheet({ h, open, onClose }: { h: Household; open: boole
   const turn = scheduledAt ? suggestLink({ chore_id: choreId, title, assignee_id: assignee, scheduled_at: scheduledAt }, h.snap.assignments, h.snap.chores, tasks, tz) : null;
   const turnTitle = turn ? (h.snap.chores.find((c) => c.id === turn.chore_id)?.title ?? title) : '';
   const conflicts = scheduledAt && state === 'planned' ? conflictsWith({ assignee_id: assignee, scheduled_at: scheduledAt, duration_min: duration ? Number(duration) : null }, tasks) : [];
+  // whoever it is for is away from home that day (only a warning: plans change)
+  const assigneeAway = state !== 'done' && assignee !== null && scheduledAt !== '' && isAway(h.snap.absences, assignee, dateInZone(scheduledAt, tz));
   const futureDone = state === 'done' && scheduledAt !== '' && new Date(scheduledAt).getTime() > Date.now() + 5 * 60_000;
 
   const titleError = touched && !title.trim() ? t('validation.required') : undefined;
@@ -270,6 +273,12 @@ export function AdhocTaskSheet({ h, open, onClose }: { h: Household; open: boole
                 description={turn.assignee_id !== (state === 'done' ? h.userId : assignee) && link ? t('tasks.linkFavor', { name: firstName(turn.assignee_id) }) : undefined}
               />
             </div>
+          </Alert>
+        )}
+
+        {assigneeAway && (
+          <Alert tone="warning" icon={<AlertTriangle className="h-4 w-4" />}>
+            {assignee === h.userId ? t('tasks.youAway') : t('tasks.assigneeAway', { name: h.fullNameOf(assignee) })}
           </Alert>
         )}
 

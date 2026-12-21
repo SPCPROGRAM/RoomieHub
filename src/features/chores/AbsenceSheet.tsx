@@ -76,7 +76,7 @@ export function AbsenceSheet({ h, open, onClose }: { h: Household; open: boolean
       }
     >
       <div className="space-y-4">
-        {h.isOwner && h.activeMembers.length > 1 && (
+        {h.isAdmin && h.activeMembers.length > 1 && (
           <Field label={t('away.who')}>
             {(p) => (
               <Select {...p} value={userId} onChange={(e) => setUserId(e.target.value)}>

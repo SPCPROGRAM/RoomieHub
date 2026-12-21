@@ -39,7 +39,7 @@ export function deleteTask(h: Household, task: AdhocTask, t: TFunction) {
 }
 
 /** Who may delete a task: its author or the admin (the database enforces the same rule). */
-export const canDeleteTask = (h: Household, task: AdhocTask) => task.created_by === h.userId || h.isOwner;
+export const canDeleteTask = (h: Household, task: AdhocTask) => task.created_by === h.userId || h.isAdmin;
 
 export const tasksOf = (h: Household) => h.snap.adhoc ?? [];
 export const timezoneOf = (h: Household) => h.snap.apartment.timezone || 'America/Bogota';

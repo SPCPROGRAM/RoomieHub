@@ -15,7 +15,7 @@ export const NOTE_ICONS: Record<HouseNoteKind, LucideIcon> = { wifi: Wifi, notic
 
 /** Who may change a note: its author or the admin (the database enforces the same rule). */
 export function canEditNote(h: Household, note: HouseNote) {
-  return note.created_by === h.userId || h.isOwner;
+  return note.created_by === h.userId || h.isAdmin;
 }
 
 export function NoteFormSheet({ h, open, onClose, note, initialKind = 'notice' }: { h: Household; open: boolean; onClose: () => void; note: HouseNote | null; initialKind?: HouseNoteKind }) {

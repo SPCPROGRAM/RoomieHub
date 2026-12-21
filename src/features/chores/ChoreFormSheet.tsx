@@ -12,6 +12,7 @@ import { Sheet } from '@/components/ui/Sheet';
 import { addDays, formatDate, isoWeekday, startOfWeek, todayISO } from '@/domain/dates';
 import { generateWeekAssignments, nextRotationOffset } from '@/domain/rotation';
 import { choreSchema, type ChoreValues } from '@/domain/schemas';
+import { normalizeChecklist } from '@/domain/social';
 import type { Chore, RotationMode } from '@/domain/types';
 import type { Household } from '@/hooks/useHousehold';
 import { cn } from '@/lib/cn';
@@ -68,6 +69,7 @@ export function ChoreFormSheet({
       participantIds: chore?.participant_ids ?? [],
       dueWeekday: String(chore?.due_weekday ?? 7),
       effort: String(chore?.effort ?? (once ? 1 : 2)),
+      checklist: (chore?.checklist ?? []).join('\n'),
     });
   }, [open, chore, reset, initialKind, h.userId]);
 
@@ -154,7 +156,7 @@ export function ChoreFormSheet({
   }, [open, JSON.stringify(values), chore, h.snap]);
 
   const onSubmit = handleSubmit(async (v) => {
-    const input = toInput(v);
+    const input = { ...toInput(v), checklist: normalizeChecklist((v.checklist ?? '').split('\n')) };
     const scheduleChanged =
       chore !== null &&
       (chore.frequency !== input.frequency ||
@@ -468,6 +470,9 @@ export function ChoreFormSheet({
         </div>
         <Field label={t('chores.description')} optional error={formState.errors.description?.message}>
           {(p) => <Textarea {...p} rows={2} {...register('description')} />}
+        </Field>
+        <Field label={t('chores.checklist')} hint={t('chores.checklistHint')} optional>
+          {(p) => <Textarea {...p} rows={3} placeholder={t('chores.checklistPlaceholder')} {...register('checklist')} />}
         </Field>
       </form>
     </Sheet>
