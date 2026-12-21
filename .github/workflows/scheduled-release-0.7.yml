@@ -1,0 +1,117 @@
+# Publica la v0.7.0-beta el 31 de diciembre de 2026 a las 6:00 a. m. (Bogotá).
+# Va después de la v0.6.0-beta (scheduled-release.yml, 25 de diciembre); la rama de la 0.7 ya la contiene.
+#
+# La app ya está construida en Vercel como versión de producción sin activar (DEPLOYMENT_URL) y la
+# base de datos (migraciones 0001–0008) y la función "notify" (v6: el resumen semanal empieza solo
+# el 31) ya se actualizaron. Este flujo:
+#   1. activa esa versión en el dominio público (vercel promote),
+#   2. comprueba que el sitio ya sirve la versión nueva,
+#   3. une la rama de la versión a main,
+#   4. crea el release en GitHub con las notas de .github/release-notes/,
+#   5. se desactiva para no volver a correr.
+#
+# Necesita el secreto VERCEL_TOKEN (Settings → Secrets and variables → Actions).
+# "Run workflow" a mano: con "Solo probar" marcado no publica nada, solo verifica el token y la versión.
+name: Publicación programada v0.7.0-beta
+
+on:
+  schedule:
+    - cron: '0 11 31 12 *' # 11:00 UTC = 6:00 a. m. en Bogotá (UTC-5)
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Solo probar (no publica nada)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: scheduled-release-0.7
+  cancel-in-progress: false
+
+env:
+  DEPLOYMENT_URL: https://roomiehub-qbvkkri9b-roomie-hub.vercel.app
+  PUBLIC_URL: https://roomiehub-drab.vercel.app
+  RELEASE_TAG: v0.7.0-beta
+  RELEASE_TITLE: 'RoomieHub v0.7.0-beta'
+  RELEASE_BRANCH: release/0.7.0
+  RELEASE_YEAR: '2026'
+  VERCEL_SCOPE: roomie-hub
+  VERCEL_ORG_ID: team_hiCAtEAZIles8UdYd2w3CGID
+  VERCEL_PROJECT_ID: prj_rTR41WxXNixsGpZYU3FwDq8AlIEK
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: ¿Toca publicar?
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          go=true
+          # the cron has no year: never run again in later years
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$(date -u +%Y)" != "$RELEASE_YEAR" ]; then go=false; fi
+          # already published (re-run, or published by hand)
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then go=false; fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+          echo "dry=${DRY_RUN:-false}" >> "$GITHUB_OUTPUT"
+          echo "publicar=$go · solo probar=${DRY_RUN:-false}"
+
+      - name: Verificar el token y la versión preparada
+        if: steps.guard.outputs.go == 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then echo "::error::Falta el secreto VERCEL_TOKEN"; exit 1; fi
+          npx --yes vercel@latest inspect "$DEPLOYMENT_URL" --token "$VERCEL_TOKEN" --scope "$VERCEL_SCOPE" 2>&1 | tee inspect.txt
+          grep -qi "production" inspect.txt || { echo "::error::La versión preparada no es de producción"; exit 1; }
+          grep -qi "ready" inspect.txt || { echo "::error::La versión preparada no está lista"; exit 1; }
+
+      - name: Activar la versión en el dominio público
+        if: steps.guard.outputs.go == 'true' && steps.guard.outputs.dry != 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: npx --yes vercel@latest promote "$DEPLOYMENT_URL" --yes --token "$VERCEL_TOKEN" --scope "$VERCEL_SCOPE"
+
+      - name: Comprobar que el sitio ya sirve la v0.7
+        if: steps.guard.outputs.go == 'true' && steps.guard.outputs.dry != 'true'
+        run: |
+          for i in $(seq 1 24); do
+            js=$(curl -fsS "$PUBLIC_URL/" | grep -o '/assets/index-[^"]*\.js' | head -1 || true)
+            if [ -n "$js" ] && curl -fsS "$PUBLIC_URL$js" | grep -q "rh.haptics"; then echo "Publicada: $PUBLIC_URL"; exit 0; fi
+            sleep 5
+          done
+          echo "::error::El sitio no muestra la versión nueva después de 2 minutos"; exit 1
+
+      - uses: actions/checkout@v4
+        if: steps.guard.outputs.go == 'true' && steps.guard.outputs.dry != 'true'
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Unir la rama de la versión a main
+        if: steps.guard.outputs.go == 'true' && steps.guard.outputs.dry != 'true'
+        run: |
+          git config user.name "Skain_Dev"
+          git config user.email "SPCPROGRAM@users.noreply.github.com"
+          git fetch origin "$RELEASE_BRANCH"
+          git merge --no-edit "origin/$RELEASE_BRANCH" -m "Publicar $RELEASE_TAG"
+          git push origin main
+
+      - name: Crear el release en GitHub
+        if: steps.guard.outputs.go == 'true' && steps.guard.outputs.dry != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target main --prerelease --title "$RELEASE_TITLE" --notes-file ".github/release-notes/$RELEASE_TAG.md"
+
+      - name: Desactivar esta publicación programada
+        if: steps.guard.outputs.go == 'true' && steps.guard.outputs.dry != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow disable scheduled-release-0.7.yml --repo "$GITHUB_REPOSITORY"
