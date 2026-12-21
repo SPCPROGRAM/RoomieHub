@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { parseMoneyInput } from './money';
 
+// No `new Function` JIT: the production CSP (script-src 'self') would report zod's eval probe as a violation.
+z.config({ jitless: true });
+
 // Form schemas. Messages are i18n keys resolved by <FieldError>.
 // Form values stay as strings (what inputs produce) and are converted on submit.
 

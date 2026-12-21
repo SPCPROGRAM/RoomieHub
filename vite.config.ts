@@ -3,8 +3,18 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import vercel from './vercel.json' with { type: 'json' };
+
+// `vite preview` serves the same security headers as Vercel (minus HTTPS-only ones), so the e2e
+// tests catch Content-Security-Policy violations before they reach production.
+const previewHeaders = Object.fromEntries(
+  (vercel.headers.find((h) => h.source === '/(.*)')?.headers ?? [])
+    .filter((h) => h.key !== 'Strict-Transport-Security')
+    .map((h) => [h.key, h.value.replace(/; upgrade-insecure-requests/, '')]),
+);
 
 export default defineConfig({
+  preview: { headers: previewHeaders },
   define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '1.0.0') },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },

@@ -82,3 +82,25 @@ test('keeps demo data after a reload (persisted locally)', async ({ page }) => {
   await page.reload();
   await expect(page.getByText('Tarea persistente').first()).toBeVisible();
 });
+
+test('runs under the production Content-Security-Policy without violations', async ({ page }) => {
+  const violations: string[] = [];
+  page.on('console', (msg) => {
+    if (/Content Security Policy|Refused to/i.test(msg.text())) violations.push(msg.text());
+  });
+  const response = await page.goto('/login');
+  expect(response?.headers()['content-security-policy']).toContain("script-src 'self'");
+  await page.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (e) => console.error(`Refused to load ${e.blockedURI} (${e.violatedDirective})`));
+  });
+  await enterDemo(page);
+  for (const path of ['/chores', '/calendar', '/maintenance', '/house', '/stats', '/settings', '/about']) {
+    await page.goto(path);
+    await page.waitForLoadState('networkidle');
+  }
+  // dark theme comes from /theme-init.js, which must run under script-src 'self'
+  await page.evaluate(() => localStorage.setItem('rh.theme', 'dark'));
+  await page.reload();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  expect(violations).toEqual([]);
+});
