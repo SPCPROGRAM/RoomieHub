@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Bell, CalendarDays, ChevronLeft, ChevronRight, CircleCheck, Lock, Pencil, Plus, Repeat, Trash2 } from 'lucide-react';
+import { AlarmClock, Bell, CalendarDays, ChevronLeft, ChevronRight, CircleCheck, Lock, Pencil, Plus, Repeat, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Avatar } from '@/components/ui/Avatar';
@@ -10,16 +10,32 @@ import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/Feedback';
 import { Toggle } from '@/components/ui/Field';
 import { Segmented } from '@/components/ui/Segmented';
+import { tasksOn } from '@/domain/adhoc';
 import { addDays, addMonths, formatDate, monthGrid, startOfMonth, startOfWeek, todayISO, weekDays } from '@/domain/dates';
 import type { CalendarEvent, EventKind } from '@/domain/types';
-import { useHousehold } from '@/hooks/useHousehold';
+import { useHousehold, type Household } from '@/hooks/useHousehold';
 import { cn } from '@/lib/cn';
 import { features } from '@/config/features';
 import { itemsByDay, type CalendarItem } from './calendarItems';
 import { EventFormSheet } from './EventFormSheet';
+import { AdhocTaskItem } from '@/features/tasks/AdhocTaskItem';
+import { tasksOf, timezoneOf } from '@/features/tasks/taskActions';
 
 const KIND_TONE: Record<EventKind | 'chore', Tone> = { event: 'brand', payment: 'violet', reminder: 'info', maintenance: 'warning', chore: 'neutral' };
 const KIND_DOT: Record<EventKind | 'chore', string> = { event: 'bg-teal-500', payment: 'bg-violet-500', reminder: 'bg-sky-500', maintenance: 'bg-amber-500', chore: 'bg-slate-400' };
+
+/** Tasks with an exact time on one day (apartment time). */
+function DayTasks({ h, day }: { h: Household; day: string }) {
+  const list = tasksOn(tasksOf(h), day, timezoneOf(h));
+  if (list.length === 0) return null;
+  return (
+    <ul className="mb-2 space-y-0.5 rounded-xl border border-line px-1 py-1">
+      {list.map((x) => (
+        <AdhocTaskItem key={x.id} h={h} task={x} />
+      ))}
+    </ul>
+  );
+}
 
 export default function CalendarPage() {
   const { t } = useTranslation();
@@ -38,6 +54,8 @@ export default function CalendarPage() {
   const from = days[0]!;
   const to = days[days.length - 1]!;
   const choreMap = useMemo(() => new Map(h.snap.chores.map((c) => [c.id, c])), [h.snap.chores]);
+  const tz = timezoneOf(h);
+  const taskCount = (d: string) => tasksOn(tasksOf(h), d, tz).length;
   const byDay = useMemo(
     () => itemsByDay({ from, to, events: h.snap.events, assignments: h.snap.assignments, chores: choreMap, includeChores: showChores }),
     [from, to, h.snap.events, h.snap.assignments, choreMap, showChores],
@@ -163,6 +181,7 @@ export default function CalendarPage() {
             <div className="grid grid-cols-7">
               {days.map((d) => {
                 const items = byDay.get(d) ?? [];
+                const nTasks = taskCount(d);
                 const inMonth = d.slice(0, 7) === startOfMonth(cursor).slice(0, 7);
                 return (
                   <button
@@ -170,7 +189,7 @@ export default function CalendarPage() {
                     type="button"
                     onClick={() => setSelected(d)}
                     aria-pressed={d === selected}
-                    aria-label={`${formatDate(d, h.intl, { weekday: 'long', day: 'numeric', month: 'long' })}${items.length ? ` · ${items.length}` : ''}`}
+                    aria-label={`${formatDate(d, h.intl, { weekday: 'long', day: 'numeric', month: 'long' })}${items.length + nTasks ? ` · ${items.length + nTasks}` : ''}`}
                     className={cn(
                       'flex min-h-16 flex-col items-stretch gap-1 border-b border-r border-line p-1.5 text-left transition-colors sm:min-h-24 [&:nth-child(7n)]:border-r-0',
                       !inMonth && 'bg-sunken/40 text-subtle',
@@ -188,11 +207,18 @@ export default function CalendarPage() {
                         </span>
                       ))}
                       {items.length > 2 && <span className="text-[10px] text-subtle">+{items.length - 2}</span>}
+                      {nTasks > 0 && (
+                        <span className="flex items-center gap-1 text-[11px] font-medium text-orange-600 dark:text-orange-300">
+                          <AlarmClock className="h-3 w-3" aria-hidden />
+                          {nTasks}
+                        </span>
+                      )}
                     </span>
                     <span className="flex flex-wrap gap-0.5 sm:hidden">
                       {items.slice(0, 4).map((it) => (
                         <span key={it.key} className={cn('h-1.5 w-1.5 rounded-full', KIND_DOT[kindOf(it)])} />
                       ))}
+                      {nTasks > 0 && <span className="h-1.5 w-1.5 rounded-full bg-orange-500" />}
                     </span>
                   </button>
                 );
@@ -209,8 +235,9 @@ export default function CalendarPage() {
                     <span className="text-sm font-semibold first-letter:uppercase">{formatDate(d, h.intl, { weekday: 'long' })}</span>
                     <span className="text-xs text-muted">{formatDate(d, h.intl)}</span>
                   </button>
+                  <DayTasks h={h} day={d} />
                   {items.length === 0 ? (
-                    <p className="text-xs text-subtle">{t('calendar.noEvents')}</p>
+                    taskCount(d) === 0 && <p className="text-xs text-subtle">{t('calendar.noEvents')}</p>
                   ) : (
                     <ul className="stagger space-y-2">
                       {items.map((it) => (
@@ -229,7 +256,8 @@ export default function CalendarPage() {
             <Card>
               <CardHeader title={formatDate(selected, h.intl, { weekday: 'long', day: 'numeric', month: 'long' })} />
               <CardBody>
-                {selectedItems.length === 0 ? (
+                <DayTasks h={h} day={selected} />
+                {selectedItems.length === 0 && taskCount(selected) > 0 ? null : selectedItems.length === 0 ? (
                   <EmptyState
                     compact
                     icon={<CalendarDays className="h-5 w-5" />}

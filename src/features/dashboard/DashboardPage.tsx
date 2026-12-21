@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
-import { Link } from 'react-router';
-import { Activity, CalendarDays, CalendarPlus, Check, ChevronRight, ListChecks, Megaphone, Pin, Plus, Receipt, ShoppingBasket, Sparkles, Wallet, Wrench } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router';
+import { Activity, AlarmClock, AlarmClockPlus, CalendarDays, CalendarPlus, Check, ChevronRight, ListChecks, Megaphone, Pin, Plus, Receipt, ShoppingBasket, Sparkles, Wallet, Wrench } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Section } from '@/components/layout/navItems';
 import { ActivityFeed } from '@/components/shared/ActivityFeed';
@@ -10,13 +10,14 @@ import { Badge } from '@/components/ui/Badge';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { EmptyState, ProgressBar } from '@/components/ui/Feedback';
 import { ProgressRing } from '@/components/ui/ProgressRing';
+import { myTasksToday, nextTask, overdueTasks } from '@/domain/adhoc';
 import { homeNotices } from '@/domain/board';
 import { occurrencesInRange } from '@/domain/calendar';
-import { addDays, formatDate, monthKey, startOfWeek, todayISO } from '@/domain/dates';
+import { addDays, formatDate, formatTimeInZone, monthKey, startOfWeek, todayISO } from '@/domain/dates';
 import { computeBalances } from '@/domain/money';
 import { displayStatus } from '@/domain/rotation';
 import { expensesInMonth } from '@/domain/stats';
-import type { ChoreAssignment } from '@/domain/types';
+import type { AdhocTask, ChoreAssignment } from '@/domain/types';
 import { useHousehold, type Household } from '@/hooks/useHousehold';
 import { CountUp } from '@/hooks/useCountUp';
 import { cn } from '@/lib/cn';
@@ -24,6 +25,8 @@ import { features } from '@/config/features';
 import { STATUS_TONE } from '@/features/maintenance/tones';
 import { AwayCard } from '@/features/chores/AwayCard';
 import { toggleAssignment, turnsForWeek } from '@/features/chores/choreActions';
+import { AdhocTaskItem } from '@/features/tasks/AdhocTaskItem';
+import { completeTask, tasksOf, timezoneOf } from '@/features/tasks/taskActions';
 
 function QuickAction({ to, icon, label, section }: { to: string; icon: ReactNode; label: string; section: Section }) {
   return (
@@ -101,10 +104,27 @@ function greetingKey(hour: number): 'morning' | 'afternoon' | 'evening' {
 }
 
 /** Top of the home screen: your week at a glance and the one thing to do next. */
-function Hero({ h, mine, choreTitle, dayLabel }: { h: Household; mine: ChoreAssignment[]; choreTitle: (a: ChoreAssignment) => string; dayLabel: (d: string) => string }) {
+function Hero({
+  h,
+  mine,
+  myTasks,
+  next: nextAdhoc,
+  choreTitle,
+  dayLabel,
+}: {
+  h: Household;
+  mine: ChoreAssignment[];
+  /** My tasks with a time today (count in the ring). */
+  myTasks: AdhocTask[];
+  next: AdhocTask | null;
+  choreTitle: (a: ChoreAssignment) => string;
+  dayLabel: (d: string) => string;
+}) {
   const { t } = useTranslation();
   const today = todayISO();
-  const done = mine.filter((a) => a.status === 'done').length;
+  const counted = myTasks.filter((x) => x.status !== 'cancelled' && x.status !== 'not_done');
+  const done = mine.filter((a) => a.status === 'done').length + counted.filter((x) => x.status === 'done').length;
+  const total = mine.length + counted.length;
   const pending = mine.filter((a) => a.status === 'pending');
   const overdue = pending.filter((a) => displayStatus(a, today) === 'overdue');
   const next = overdue[0] ?? pending[0];
@@ -139,11 +159,11 @@ function Hero({ h, mine, choreTitle, dayLabel }: { h: Household; mine: ChoreAssi
             <MemberStack members={h.orderedMembers} max={6} />
           </div>
         </div>
-        {mine.length > 0 && (
-          <ProgressRing value={done / mine.length} label={t('dashboard.ringLabel', { done, total: mine.length })} barClassName={done === mine.length ? 'stroke-emerald-300' : 'stroke-white'}>
+        {total > 0 && (
+          <ProgressRing value={done / total} label={t('dashboard.ringLabel', { done, total })} barClassName={done === total ? 'stroke-emerald-300' : 'stroke-white'}>
             <span>
               <span className="tabular block text-xl font-bold leading-none">
-                {done}/{mine.length}
+                {done}/{total}
               </span>
               <span className="text-[10px] font-medium uppercase tracking-wider text-white/70">{t('dashboard.ringMine')}</span>
             </span>
@@ -171,7 +191,74 @@ function Hero({ h, mine, choreTitle, dayLabel }: { h: Household; mine: ChoreAssi
           </span>
         </div>
       )}
+
+      {nextAdhoc && (
+        <div className="relative mt-2.5 flex items-center gap-3 rounded-2xl bg-white/12 p-3 ring-1 ring-white/15 backdrop-blur-sm">
+          <button
+            type="button"
+            onClick={() => void completeTask(h, nextAdhoc, t)}
+            disabled={!h.canWrite}
+            aria-label={`${t('tasks.actions.done')}: ${nextAdhoc.title}`}
+            className="pressable grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/90 text-brand-700 shadow-lg shadow-black/10 hover:scale-105 disabled:opacity-50"
+          >
+            <AlarmClock className="h-5 w-5" strokeWidth={2.4} />
+          </button>
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-white/65">{t('tasks.next')}</p>
+            <p className="truncate font-semibold">{nextAdhoc.title}</p>
+          </div>
+          <span className="tabular shrink-0 rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold text-white">{formatTimeInZone(nextAdhoc.scheduled_at, h.intl, timezoneOf(h))}</span>
+        </div>
+      )}
     </section>
+  );
+}
+
+/** "Mis tareas de hoy": tasks with an exact time (mine and available), plus unconfirmed ones from earlier days. */
+function MyTasksToday({ h, today, late }: { h: Household; today: AdhocTask[]; late: AdhocTask[] }) {
+  const { t } = useTranslation();
+  const [, setParams] = useSearchParams();
+  const mark = () =>
+    setParams((p) => {
+      p.set('mark', '1');
+      return p;
+    });
+  return (
+    <Card data-section="chores">
+      <CardHeader
+        title={t('tasks.myToday')}
+        icon={<AlarmClock className="h-4.5 w-4.5" />}
+        action={
+          <button type="button" onClick={mark} disabled={!h.canWrite} className="inline-flex items-center gap-1 text-sm font-medium text-(--accent-ink) hover:underline disabled:opacity-50">
+            <AlarmClockPlus className="h-4 w-4" aria-hidden />
+            {t('tasks.mark')}
+          </button>
+        }
+      />
+      <CardBody>
+        {today.length === 0 && late.length === 0 ? (
+          <p className="text-sm text-subtle">{t('tasks.myTodayEmpty')}</p>
+        ) : (
+          <>
+            {late.length > 0 && (
+              <>
+                <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400">{t('tasks.overdue')}</p>
+                <ul className="mb-3 space-y-0.5">
+                  {late.map((x) => (
+                    <AdhocTaskItem key={x.id} h={h} task={x} showDay />
+                  ))}
+                </ul>
+              </>
+            )}
+            <ul className="space-y-0.5">
+              {today.map((x) => (
+                <AdhocTaskItem key={x.id} h={h} task={x} />
+              ))}
+            </ul>
+          </>
+        )}
+      </CardBody>
+    </Card>
   );
 }
 
@@ -206,9 +293,15 @@ export default function DashboardPage() {
   const dayLabel = (d: string) => (d === today ? t('common.today') : d === addDays(today, 1) ? t('common.tomorrow') : formatDate(d, h.intl, { weekday: 'short', day: 'numeric', month: 'short' }));
   const choreTitle = (a: ChoreAssignment) => choreById.get(a.chore_id)?.title ?? '—';
 
+  const tz = timezoneOf(h);
+  const now = new Date();
+  const tasksToday = myTasksToday(tasksOf(h), h.userId, now, tz);
+  const tasksLate = overdueTasks(tasksOf(h), h.userId, now, tz);
+  const upNext = nextTask(tasksOf(h), h.userId, now);
+
   return (
     <div className="space-y-6">
-      <Hero h={h} mine={mine} choreTitle={choreTitle} dayLabel={dayLabel} />
+      <Hero h={h} mine={mine} myTasks={tasksToday.filter((x) => x.assignee_id === h.userId)} next={upNext} choreTitle={choreTitle} dayLabel={dayLabel} />
       <AwayCard h={h} compact />
       <HouseNotices h={h} />
 
@@ -256,6 +349,8 @@ export default function DashboardPage() {
           )}
         </StatTile>
       </div>
+
+      <MyTasksToday h={h} today={tasksToday} late={tasksLate} />
 
       <div className="grid gap-5 lg:grid-cols-3">
         <Card className="lg:col-span-2" data-section="chores">

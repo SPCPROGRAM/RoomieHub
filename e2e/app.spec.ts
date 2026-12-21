@@ -104,3 +104,17 @@ test('runs under the production Content-Security-Policy without violations', asy
   await expect(page.locator('html')).toHaveClass(/dark/);
   expect(violations).toEqual([]);
 });
+
+test('marks a task with an exact time and completes it from home', async ({ page }) => {
+  await enterDemo(page);
+  await page.getByRole('button', { name: 'Marcar tarea' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Marcar tarea' });
+  await dialog.getByLabel('¿Qué?').fill('Sacar la ropa al sol');
+  await dialog.getByRole('button', { name: 'Marcar tarea' }).click();
+  await expect(dialog).toBeHidden();
+  const card = page.locator('[data-section="chores"]').filter({ has: page.getByRole('heading', { name: 'Mis tareas de hoy' }) });
+  await expect(card.getByText('Sacar la ropa al sol')).toBeVisible();
+  await card.getByRole('button', { name: 'Hecho: Sacar la ropa al sol' }).click();
+  await expect(page.getByText('Tarea hecha').first()).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+});

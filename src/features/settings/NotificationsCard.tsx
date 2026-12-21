@@ -60,7 +60,7 @@ export function NotificationsCard({ h }: { h: Household }) {
     setBusy(false);
   };
 
-  const setPref = (field: 'notify_daily' | 'notify_due' | 'notify_damage' | 'notify_nudge' | 'notify_cover', value: boolean) =>
+  const setPref = (field: 'notify_daily' | 'notify_due' | 'notify_damage' | 'notify_nudge' | 'notify_cover' | 'notify_adhoc', value: boolean) =>
     h.run(async (repo) => {
       await repo.updateProfile(h.userId, { [field]: value });
       await refreshProfile();
@@ -133,6 +133,13 @@ export function NotificationsCard({ h }: { h: Household }) {
             onChange={(v) => void setPref('notify_cover', v)}
             label={t('settings.notifications.cover')}
             description={t('settings.notifications.coverHint')}
+          />
+          <Toggle
+            checked={profile?.notify_adhoc !== false}
+            disabled={!available || !h.canWrite}
+            onChange={(v) => void setPref('notify_adhoc', v)}
+            label={t('settings.notifications.adhoc')}
+            description={t('settings.notifications.adhocHint')}
           />
         </div>
       </CardBody>
