@@ -136,3 +136,16 @@ describe('adhoc tasks (v0.7)', () => {
     expect(p!.notify_adhoc).toBe(true);
   });
 });
+
+describe('fairness settings (v0.7)', () => {
+  it('adds the settings with safe defaults and bounds', async () => {
+    const [r] = await t.admin<{ fairness_weeks: number; fairness_threshold: string; streaks_enabled: boolean }>('select fairness_weeks, fairness_threshold, streaks_enabled from rotation_settings where apartment_id = $1', [apt]);
+    expect(r).toEqual({ fairness_weeks: 4, fairness_threshold: '0.25', streaks_enabled: false });
+    await t.as(A, 'update rotation_settings set fairness_weeks = 8, fairness_threshold = 0.5, streaks_enabled = true where apartment_id = $1', [apt]);
+    await expectError(t.as(A, 'update rotation_settings set fairness_weeks = 3 where apartment_id = $1', [apt]), /check constraint/);
+    await expectError(t.as(A, 'update rotation_settings set fairness_threshold = 2 where apartment_id = $1', [apt]), /check constraint|numeric field overflow/);
+    expect(await t.as(D, 'update rotation_settings set streaks_enabled = false where apartment_id = $1 returning 1', [apt])).toEqual([]);
+    const [p] = await t.admin<{ notify_weekly: boolean }>('select notify_weekly from profiles where id = $1', [B]);
+    expect(p!.notify_weekly).toBe(true);
+  });
+});
