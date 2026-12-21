@@ -194,3 +194,32 @@ test('marks a task with an exact time and completes it from home', async ({ page
   await expect(page.getByText('Tarea hecha').first()).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });
+
+test('a task with an exact time closes the turn it covers when it is marked done', async ({ page }) => {
+  await enterDemo(page);
+  await page.goto('/chores');
+  // a pending turn of this week (anyone's): its row has the round "Marcar como hecha" button not pressed
+  const pendingRows = (title?: string) =>
+    page.locator('li').filter({ has: page.getByRole('button', { name: 'Marcar como hecha', exact: true }) }).filter(title ? { hasText: title } : {});
+  await expect(pendingRows().first()).toBeVisible();
+  const title = (await pendingRows().first().locator('[data-done]').textContent())!.trim();
+  const before = await pendingRows(title).count();
+
+  await page.getByRole('button', { name: 'Marcar tarea' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Marcar tarea' });
+  await dialog.getByLabel('¿Qué?').fill(title);
+  await dialog.getByRole('button', { name: 'Ahora', exact: true }).click();
+  // the form recognises the turn and offers to close it (on by default)
+  await expect(dialog.getByText(/turno de/).first()).toBeVisible();
+  await expect(dialog.getByRole('switch', { name: 'Al terminarla, marcar ese turno como hecho' })).toHaveAttribute('aria-checked', 'true');
+  await dialog.getByRole('button', { name: 'Marcar tarea' }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.goto('/');
+  await page.getByRole('button', { name: `Hecho: ${title}` }).first().click();
+  await expect(page.getByText('Tarea hecha').first()).toBeVisible();
+
+  await page.goto('/chores');
+  await expect(page.getByRole('heading', { level: 1, name: 'Tareas y obligaciones' })).toBeVisible();
+  await expect(pendingRows(title)).toHaveCount(before - 1);
+});
