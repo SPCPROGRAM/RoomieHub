@@ -8,6 +8,8 @@ export interface Message {
   body: string;
   url: string;
   tag: string;
+  /** Notification buttons; each opens `url` with `&action=<action>` (the app does the rest). */
+  actions?: { action: string; title: string }[];
 }
 
 export interface PendingItem {
@@ -157,6 +159,85 @@ export function testMessage(locale: Locale): Message {
 }
 
 /** Key stored in notification_deliveries so each notice is sent at most once per person. */
-export function dedupeKey(job: 'daily' | 'due' | 'damage' | 'nudge' | 'cover', ref: string): string {
+export function dedupeKey(job: 'daily' | 'due' | 'damage' | 'nudge' | 'cover' | 'adhoc' | 'adhoc-remind', ref: string): string {
   return `${job}:${ref}`;
+}
+
+// ---------------------------------------------------------------- tasks with an exact time
+// The "slot" job runs every 5 minutes. A task is announced when its time falls in the window that
+// just ended, and gets one soft reminder 60 minutes later if still unconfirmed. The window is
+// 6 minutes (a minute of overlap, so cron jitter never skips one); notification_deliveries
+// (key adhoc:<id>:<scheduled_at>) makes the overlap harmless. Postponing changes scheduled_at,
+// hence the key, so the task is announced again at its new time.
+
+export const SLOT_WINDOW_MIN = 6;
+export const ADHOC_REMINDER_MIN = 60;
+
+export interface AdhocSlotTask {
+  id: string;
+  title: string;
+  assignee_id: string | null;
+  created_by: string;
+  scheduled_at: string;
+  created_at: string;
+  /** Active members of the apartment (who an available task goes to). */
+  member_ids: string[];
+}
+
+export interface AdhocSend {
+  kind: 'due' | 'reminder';
+  task: AdhocSlotTask;
+  user_ids: string[];
+  key: string;
+}
+
+/** Which notices to send now. Pure: `tasks` are the planned tasks around now. */
+export function planAdhocSlot(tasks: AdhocSlotTask[], now: Date, windowMin = SLOT_WINDOW_MIN): AdhocSend[] {
+  const end = now.getTime();
+  const start = end - windowMin * 60_000;
+  const inWindow = (ms: number) => ms > start && ms <= end;
+  const result: AdhocSend[] = [];
+  for (const t of tasks) {
+    const at = new Date(t.scheduled_at).getTime();
+    const ref = `${t.id}:${new Date(t.scheduled_at).toISOString()}`;
+    // available: everyone but whoever posted it; otherwise just the assignee
+    const people = t.assignee_id ? [t.assignee_id] : t.member_ids.filter((id) => id !== t.created_by);
+    if (inWindow(at)) {
+      // you just marked it for "now" yourself: no need to tell you
+      const selfNow = t.assignee_id === t.created_by && new Date(t.created_at).getTime() >= at - 2 * 60_000;
+      if (!selfNow && people.length) result.push({ kind: 'due', task: t, user_ids: people, key: dedupeKey('adhoc', ref) });
+    }
+    if (inWindow(at + ADHOC_REMINDER_MIN * 60_000) && people.length) {
+      result.push({ kind: 'reminder', task: t, user_ids: people, key: dedupeKey('adhoc-remind', ref) });
+    }
+  }
+  return result;
+}
+
+export function buildAdhocNotice(send: Pick<AdhocSend, 'kind' | 'task'>, recipient: Recipient, timeZone = 'America/Bogota'): Message {
+  const es = recipient.locale !== 'en';
+  const time = new Intl.DateTimeFormat(es ? 'es-CO' : 'en-US', { hour: 'numeric', minute: '2-digit', timeZone }).format(new Date(send.task.scheduled_at));
+  const available = send.task.assignee_id === null;
+  const title =
+    send.kind === 'reminder'
+      ? es
+        ? '¿Ya quedó?'
+        : 'Done yet?'
+      : available
+        ? es
+          ? 'Tarea disponible ahora'
+          : 'Task available now'
+        : es
+          ? 'Es la hora'
+          : "It's time";
+  return {
+    title,
+    body: `${send.task.title} · ${time}`,
+    url: `/?task=${send.task.id}`,
+    tag: `adhoc-${send.task.id}`,
+    actions: [
+      { action: 'done', title: es ? 'Hecho' : 'Done' },
+      { action: 'snooze', title: es ? 'Posponer 30 min' : 'Snooze 30 min' },
+    ],
+  };
 }

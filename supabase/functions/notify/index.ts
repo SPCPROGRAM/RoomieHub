@@ -4,13 +4,16 @@
 //   POST {"job":"damage","report_id":…}  — on new damage report, DB trigger (header x-cron-secret)
 //   POST {"job":"nudge","nudge_id":…}   — a roomie reminds you of a turn, nudge_assignment() (x-cron-secret)
 //   POST {"job":"cover","assignment_ids":[…]} — you cover someone away, notify_cover() (x-cron-secret)
+//   POST {"job":"slot"}                  — every 5 min, tasks with an exact time (pg_cron, x-cron-secret)
 //   POST {"job":"test"}                  — from the app, signed-in user      (Authorization: Bearer <user JWT>)
 // Secrets (supabase secrets set): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT, CRON_SECRET.
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by the platform.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 import {
+  ADHOC_REMINDER_MIN,
   addDays,
+  buildAdhocNotice,
   buildDailyDigest,
   buildCoverNotice,
   buildDamageNotice,
@@ -18,7 +21,10 @@ import {
   buildNudgeNotice,
   dedupeKey,
   localDate,
+  planAdhocSlot,
+  SLOT_WINDOW_MIN,
   testMessage,
+  type AdhocSlotTask,
   type Locale,
   type Message,
   type PendingItem,
@@ -41,7 +47,7 @@ const cors = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
-type Flag = 'notify_daily' | 'notify_due' | 'notify_damage' | 'notify_nudge' | 'notify_cover';
+type Flag = 'notify_daily' | 'notify_due' | 'notify_damage' | 'notify_nudge' | 'notify_cover' | 'notify_adhoc';
 type ProfileRow = { id: string; locale: Locale; display_name: string } & Partial<Record<Flag, boolean>>;
 
 /** Send one message to every device of a user; drop subscriptions the push service says are gone. */
@@ -51,7 +57,11 @@ async function sendToUser(userId: string, message: Message): Promise<number> {
   let sent = 0;
   for (const s of subs ?? []) {
     try {
-      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(message), { TTL: 6 * 3600, urgency: 'normal' });
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(message), {
+        TTL: 6 * 3600,
+        // a task at an exact time should arrive on time even on a dozing phone
+        urgency: message.actions?.length ? 'high' : 'normal',
+      });
       sent++;
       await admin.from('push_subscriptions').update({ last_success_at: new Date().toISOString() }).eq('id', s.id);
     } catch (e) {
@@ -204,6 +214,37 @@ Deno.serve(async (req) => {
         if (message && (await sendToUser(r.user_id, message)) > 0) users++;
       }
       return json({ job: 'cover', users });
+    }
+
+    if (body.job === 'slot') {
+      const now = new Date();
+      const from = new Date(now.getTime() - (SLOT_WINDOW_MIN + ADHOC_REMINDER_MIN) * 60_000).toISOString();
+      const { data: rows, error } = await admin
+        .from('adhoc_tasks')
+        .select('id, title, assignee_id, created_by, scheduled_at, created_at, apartment_id, apartment:apartments!inner(timezone)')
+        .eq('status', 'planned')
+        .gt('scheduled_at', from)
+        .lte('scheduled_at', now.toISOString())
+        .limit(500);
+      if (error) throw error;
+      type SlotRow = Omit<AdhocSlotTask, 'member_ids'> & { apartment_id: string; apartment: { timezone: string | null } };
+      const list = (rows ?? []) as unknown as SlotRow[];
+      const aptIds = [...new Set(list.map((r) => r.apartment_id))];
+      const { data: members, error: membersError } = aptIds.length
+        ? await admin.from('apartment_members').select('apartment_id, user_id').in('apartment_id', aptIds).is('left_at', null)
+        : { data: [], error: null };
+      if (membersError) throw membersError;
+      const membersOf = (apt: string) => ((members ?? []) as { apartment_id: string; user_id: string }[]).filter((m) => m.apartment_id === apt).map((m) => m.user_id);
+      const tzOf = new Map(list.map((r) => [r.id, r.apartment.timezone ?? 'America/Bogota']));
+      const tasks: AdhocSlotTask[] = list.map((r) => ({ ...r, member_ids: membersOf(r.apartment_id) }));
+      let users = 0;
+      for (const send of planAdhocSlot(tasks, now)) {
+        for (const r of await recipients(send.user_ids, 'notify_adhoc')) {
+          const message = buildAdhocNotice(send, r, tzOf.get(send.task.id));
+          users += await deliver(new Map([[r.user_id, message]]), () => send.key);
+        }
+      }
+      return json({ job: 'slot', users });
     }
 
     return json({ error: 'unknown_job' }, 400);
