@@ -187,6 +187,11 @@ describe('finances', () => {
 
     await t.as(B, `insert into settlements (apartment_id, from_user, to_user, amount) values ($1, $2, $3, 33333)`, [apt, B, A]);
     await t.as(C, `insert into settlements (apartment_id, from_user, to_user, amount) values ($1, $2, $3, 33333)`, [apt, C, A]);
+    // v0.7: a payment counts once the receiver confirms it
+    expect(await balances()).toEqual({ [A]: 66666, [B]: -33333, [C]: -33333 });
+    for (const p of await t.as<{ id: string }>(A, `select id from settlements where apartment_id = $1 and status = 'pending'`, [apt])) {
+      await t.as(A, 'select public.respond_settlement($1, true)', [p.id]);
+    }
     expect(await balances()).toEqual({ [A]: 0, [B]: 0, [C]: 0 });
 
     const [spent] = await t.as<{ total: string }>(A, 'select sum(amount) total from expenses where apartment_id = $1', [apt]);
