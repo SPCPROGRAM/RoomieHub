@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { Camera, ChevronRight, MapPin, Plus, Wrench } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -28,6 +29,15 @@ export default function MaintenancePage() {
   });
   const [editing, setEditing] = useState<MaintenanceReport | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
+
+  // /maintenance?new=1 (PWA shortcut "Reportar daño") opens the new report form
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    if (params.get('new') !== '1') return;
+    setEditing(null);
+    setFormOpen(true);
+    setParams({}, { replace: true });
+  }, [params, setParams]);
 
   const isOpen = (r: MaintenanceReport) => r.status === 'open' || r.status === 'in_progress';
   const open = h.snap.reports.filter(isOpen).sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] || b.created_at.localeCompare(a.created_at));

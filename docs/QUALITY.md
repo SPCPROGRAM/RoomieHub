@@ -11,7 +11,7 @@ How the measurement was taken:
 | | Performance | Accessibility | Best Practices | SEO |
 |---|---|---|---|---|
 | Target | ≥ 90 | ≥ 95 | ≥ 95 | ≥ 90 |
-| **Mobile** | **82** ⚠️ | 100 ✅ | 100 ✅ | 100 ✅ |
+| **Mobile** | **82** ⚠️ (accepted for 0.7, see below) | 100 ✅ | 100 ✅ | 100 ✅ |
 | **Desktop** | 99 ✅ | 100 ✅ | 100 ✅ | 100 ✅ |
 
 Mobile metrics:
@@ -48,13 +48,23 @@ Desktop metrics:
 - **"Funciona sin conexión" message:** no longer appears on the sign-in screens. It was the last, and largest, thing to paint (it used to be the LCP).
 - **`robots.txt` added:** SEO went from 91 to 100.
 
-### Options to reach 90 (pending decision)
+### Decision: mobile stays at 82 for 0.7 (pending for after 0.7)
 
-1. Preload (`modulepreload`) the `supabase` chunk from `index.html`.
-   - Every visit with an account needs it anyway.
-   - It comes into the first wave and the size budget has to be raised by 55 KB.
-2. Replace react-hook-form + zod **only on the login screen** with a plain form (−37 KB on that path).
-3. Make `LoginPage` + `AuthLayout` part of the first load: ~4 KB, which removes one wave for new visitors.
+Sebastián chose to ship 0.7 with mobile Performance at **82** (2026-12-21). Everything else meets the target.
+**The size budget stays at 175 KB gzip**: it must not be raised again to win this score.
+
+The two options to look at after 0.7:
+
+1. **Preload Supabase in the first download** (`modulepreload` of the `supabase` chunk from `index.html`).
+   - Why it helps: the second wave disappears for the sign-in screen. Every visit with an account needs Supabase anyway, so nothing is downloaded "for nothing".
+   - Cost: the first download goes from ~166 KB to ~221 KB gzip. That is over the 175 KB budget, so it is **not allowed** while the budget stays where it is.
+   - Most likely to reach 90.
+2. **A lighter sign-in form**: replace react-hook-form + zod **only on the login screen** with a plain form and the same checks.
+   - Why it helps: about 37 KB less on that path, so the second wave is much shorter.
+   - Cost: none on the budget (it stays at 175 KB). The sign-in form is written twice (keep the same rules and messages; tests cover it).
+   - Probably not enough on its own to reach 90; worth measuring.
+
+A smaller extra idea: make `LoginPage` + `AuthLayout` part of the first load (~4 KB) to remove one wave for new visitors.
 
 Measure again after each one with the same command:
 
