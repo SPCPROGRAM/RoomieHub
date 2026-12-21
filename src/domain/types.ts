@@ -86,6 +86,8 @@ export interface Category {
   scope: CategoryScope;
   name: string;
   color: PaletteColor;
+  /** Expense categories (v0.7): monthly budget, if any. */
+  monthly_budget?: number | null;
   created_at: ISODateTime;
 }
 
@@ -183,9 +185,14 @@ export interface Expense {
   category_id: UUID | null;
   paid_by: UUID;
   spent_on: ISODate;
-  split_mode: 'equal';
+  split_mode: SplitMode;
   notes: string | null;
   maintenance_report_id: UUID | null;
+  /** Photo of the receipt in Storage (v0.7). */
+  receipt_path?: string | null;
+  /** Created by a recurring expense (v0.7), for that date. */
+  recurring_id?: UUID | null;
+  occurrence_on?: ISODate | null;
   created_by: UUID;
   created_at: ISODateTime;
   updated_at: ISODateTime;
@@ -196,6 +203,32 @@ export interface ExpenseShare {
   apartment_id: UUID;
   user_id: UUID;
   amount: number;
+  /** What was entered for this person: exact amount, basis points (10000 = 100 %) or parts. */
+  weight?: number | null;
+}
+
+/** How an expense is shared (v0.7): equal parts, exact amounts, percentages or weighted parts. */
+export type SplitMode = 'equal' | 'exact' | 'percent' | 'shares';
+
+/** Rent, internet…: a template that creates the expense by itself every month or week (v0.7). */
+export interface RecurringExpense {
+  id: UUID;
+  apartment_id: UUID;
+  description: string;
+  amount: number;
+  paid_by: UUID;
+  category_id: UUID | null;
+  split_mode: SplitMode;
+  participants: UUID[];
+  weights: number[] | null;
+  frequency: 'monthly' | 'weekly';
+  anchor_on: ISODate;
+  cycles: number;
+  next_on: ISODate;
+  paused: boolean;
+  created_by: UUID;
+  created_at: ISODateTime;
+  updated_at: ISODateTime;
 }
 
 export interface Settlement {
@@ -208,6 +241,9 @@ export interface Settlement {
   note: string | null;
   created_by: UUID;
   created_at: ISODateTime;
+  /** v0.7: a payment counts once the receiver confirms it (older ones: confirmed). */
+  status?: 'pending' | 'confirmed' | 'rejected';
+  responded_at?: ISODateTime | null;
 }
 
 export type EventKind = 'event' | 'payment' | 'reminder' | 'maintenance';
@@ -383,6 +419,8 @@ export interface Snapshot {
   expenses: Expense[];
   shares: ExpenseShare[];
   settlements: Settlement[];
+  /** Recurring expenses (v0.7; empty on an older server). */
+  recurring?: RecurringExpense[];
   events: CalendarEvent[];
   shopping: ShoppingItem[];
   reports: MaintenanceReport[];

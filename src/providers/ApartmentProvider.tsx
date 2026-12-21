@@ -1,6 +1,8 @@
 ﻿import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { startOfWeek, todayISO } from '@/domain/dates';
 import { generateWeekAssignments } from '@/domain/rotation';
+import { modulesOf } from '@/domain/modules';
+import { features } from '@/config/features';
 import { applyQueued, enqueueOp, isTransientError, type OfflineOp, type QueuedOp } from '@/domain/offline';
 import { useTranslation } from 'react-i18next';
 import type { Apartment, Snapshot, UUID } from '@/domain/types';
@@ -165,6 +167,24 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
     [repo],
   );
 
+  /** Rent, internet…: create the recurring expenses that are due (once a day per apartment, v0.7). */
+  const recurringFor = useRef(new Set<string>());
+  const ensureRecurring = useCallback(
+    async (snap: Snapshot): Promise<boolean> => {
+      if (!modulesOf(snap.apartment, features).finances || !(snap.recurring ?? []).some((r) => !r.paused)) return false;
+      const key = `${snap.apartment.id}#${todayISO()}`;
+      if (recurringFor.current.has(key)) return false;
+      recurringFor.current.add(key);
+      try {
+        return (await repo.generateRecurring(snap.apartment.id)) > 0;
+      } catch {
+        recurringFor.current.delete(key); // offline or older server: try again next time
+        return false;
+      }
+    },
+    [repo],
+  );
+
   const refresh = useCallback(async () => {
     if (!user || !apartmentId) return;
     const seq = ++loadSeq.current;
@@ -193,6 +213,7 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
         );
         if (covers.length) void repo.notifyCover(covers.map((a) => a.id));
       }
+      if (await ensureRecurring(snap)) snap = await repo.loadSnapshot(apartmentId);
       if (seq !== loadSeq.current) return;
       shownApartment.current = apartmentId;
       showSnapshot(snap);
@@ -215,7 +236,7 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
         setStatus('error');
       }
     }
-  }, [repo, user, apartmentId, ensureCurrentWeek, showSnapshot]);
+  }, [repo, user, apartmentId, ensureCurrentWeek, ensureRecurring, showSnapshot]);
 
   useEffect(() => {
     if (apartmentId) void refresh();
