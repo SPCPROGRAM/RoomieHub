@@ -30,6 +30,7 @@ jobs:
         env:
           # build de comprobación: sin backend real, solo demo
           VITE_ENABLE_DEMO: 'true'
+      - run: npm run size
 
   e2e:
     name: Playwright (Chromium)

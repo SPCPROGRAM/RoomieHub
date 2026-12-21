@@ -1,15 +1,21 @@
-import { lazy } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, type RouteObject } from 'react-router';
 import { features } from '@/config/features';
 import { AppShell } from '@/components/layout/AppShell';
-import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
-import { LoginPage } from '@/features/auth/LoginPage';
-import { RegisterPage } from '@/features/auth/RegisterPage';
-import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
 import { NotFoundPage } from '@/features/misc/NotFoundPage';
-import { JoinPage } from '@/features/onboarding/JoinPage';
-import { OnboardingPage } from '@/features/onboarding/OnboardingPage';
-import { RequireApartment, RequireAuth, RequireGuest } from './guards';
+import { FullScreenLoader, RequireApartment, RequireAuth, RequireGuest } from './guards';
+
+// Screens outside the app shell (sign in, join, first apartment): split too, they carry the
+// forms (react-hook-form + zod) that the shell itself does not need.
+const named = <K extends string>(load: () => Promise<Record<K, () => ReactNode>>, name: K) => lazy(() => load().then((m) => ({ default: m[name] })));
+const LoginPage = named(() => import('@/features/auth/LoginPage'), 'LoginPage');
+const RegisterPage = named(() => import('@/features/auth/RegisterPage'), 'RegisterPage');
+const ForgotPasswordPage = named(() => import('@/features/auth/ForgotPasswordPage'), 'ForgotPasswordPage');
+const ResetPasswordPage = named(() => import('@/features/auth/ResetPasswordPage'), 'ResetPasswordPage');
+const JoinPage = named(() => import('@/features/onboarding/JoinPage'), 'JoinPage');
+const OnboardingPage = named(() => import('@/features/onboarding/OnboardingPage'), 'OnboardingPage');
+
+const page = (node: ReactNode) => <Suspense fallback={<FullScreenLoader />}>{node}</Suspense>;
 
 // Feature pages are code-split so the first load on a phone stays light.
 const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage'));
@@ -27,17 +33,17 @@ export const routes: RouteObject[] = [
   {
     element: <RequireGuest />,
     children: [
-      { path: '/login', element: <LoginPage /> },
-      { path: '/register', element: <RegisterPage /> },
-      { path: '/forgot-password', element: <ForgotPasswordPage /> },
+      { path: '/login', element: page(<LoginPage />) },
+      { path: '/register', element: page(<RegisterPage />) },
+      { path: '/forgot-password', element: page(<ForgotPasswordPage />) },
     ],
   },
-  { path: '/reset-password', element: <ResetPasswordPage /> },
-  { path: '/join/:code', element: <JoinPage /> },
+  { path: '/reset-password', element: page(<ResetPasswordPage />) },
+  { path: '/join/:code', element: page(<JoinPage />) },
   {
     element: <RequireAuth />,
     children: [
-      { path: '/onboarding', element: <OnboardingPage /> },
+      { path: '/onboarding', element: page(<OnboardingPage />) },
       {
         element: (
           <RequireApartment>

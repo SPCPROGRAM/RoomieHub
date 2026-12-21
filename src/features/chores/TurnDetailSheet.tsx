@@ -11,7 +11,7 @@ import { checklistProgress } from '@/domain/social';
 import type { Chore, ChoreAssignment } from '@/domain/types';
 import type { Household } from '@/hooks/useHousehold';
 import { cn } from '@/lib/cn';
-import { Photo } from '@/features/maintenance/ReportDetailSheet';
+import { Photo } from '@/features/maintenance/Photo';
 import { PhotoButtons } from '@/features/maintenance/PhotoPicker';
 import { preparePhoto } from '@/features/maintenance/photos';
 import { Discussion } from '@/features/social/Discussion';
