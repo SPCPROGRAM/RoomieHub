@@ -5,7 +5,7 @@
  */
 import { startOfWeek, todayISO } from '@/domain/dates';
 import { splitEqually } from '@/domain/money';
-import type { ActivityLog, Apartment, Category, HouseNote, Invitation, Member, MemberAbsence, PaletteColor, Snapshot, UUID } from '@/domain/types';
+import type { ActivityLog, AdhocTask, Apartment, Category, HouseNote, Invitation, Member, MemberAbsence, PaletteColor, Snapshot, UUID } from '@/domain/types';
 import { newId, newInviteCode } from '@/lib/id';
 import { createDemoDB, DEMO_USERS, type DemoDB } from './demoSeed';
 import { AppError } from './errors';
@@ -361,6 +361,7 @@ export class DemoRepository implements Repository {
       reports: of(this.db.reports).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
       absences: of(this.db.absences ?? []).sort((a, b) => a.starts_on.localeCompare(b.starts_on)),
       nudges: of(this.db.nudges ?? []),
+      adhoc: of(this.db.adhoc ?? []).sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at)),
       notes: of(this.db.notes ?? []).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.created_at.localeCompare(a.created_at)),
       activity: of(this.db.activity).sort((a, b) => b.id - a.id).slice(0, 300),
       fetchedAt: now,
@@ -733,6 +734,97 @@ export class DemoRepository implements Repository {
     const me = this.uid();
     const owner = this.db.members.some((m) => m.apartment_id === note.apartment_id && m.user_id === me && m.role === 'owner' && m.left_at === null);
     if (note.created_by !== me && !owner) throw new AppError('forbidden');
+  }
+
+  // ---------------------------------------------------------------- tasks with an exact time
+  // Same rules as the database (RLS + complete_adhoc_task): members only, creator fixed,
+  // "done" only through completeAdhocTask, delete by creator or owner.
+  private activeMember(apartmentId: UUID, userId: UUID | null) {
+    if (userId !== null && !this.db.members.some((m) => m.apartment_id === apartmentId && m.user_id === userId && m.left_at === null)) {
+      throw new AppError('forbidden');
+    }
+  }
+
+  async createAdhocTask(apartmentId: UUID, input: Parameters<Repository['createAdhocTask']>[1]) {
+    this.requireMember(apartmentId);
+    this.activeMember(apartmentId, input.assignee_id);
+    const title = input.title.trim();
+    if (title.length < 1 || title.length > 80) throw new AppError('invalid');
+    const ts = nowIso();
+    const task: AdhocTask = {
+      id: input.id ?? newId(),
+      apartment_id: apartmentId,
+      chore_id: input.chore_id,
+      title,
+      assignee_id: input.assignee_id,
+      created_by: this.uid(),
+      scheduled_at: new Date(input.scheduled_at).toISOString(),
+      status: 'planned',
+      started_at: null,
+      done_at: null,
+      done_by: null,
+      duration_min: input.duration_min,
+      note: input.note,
+      photo_paths: input.photo_paths ?? [],
+      linked_assignment_id: input.linked_assignment_id,
+      created_at: ts,
+      updated_at: ts,
+    };
+    (this.db.adhoc ??= []).push(task);
+    this.log(apartmentId, 'adhoc_task', task.id, 'created', title);
+    this.commit();
+    return structuredClone(task);
+  }
+
+  async updateAdhocTask(id: UUID, patch: Parameters<Repository['updateAdhocTask']>[1]) {
+    const task = this.find(this.db.adhoc ?? [], id);
+    this.requireMember(task.apartment_id);
+    if (patch.assignee_id !== undefined) this.activeMember(task.apartment_id, patch.assignee_id);
+    const before = task.status;
+    Object.assign(task, patch, { updated_at: nowIso() });
+    if (patch.scheduled_at) task.scheduled_at = new Date(patch.scheduled_at).toISOString();
+    if (task.status !== 'done') {
+      task.done_at = null;
+      task.done_by = null;
+    }
+    if (task.status === 'in_progress' && !task.started_at) task.started_at = nowIso();
+    if (task.status === 'planned') task.started_at = null;
+    if (before !== task.status && (task.status === 'cancelled' || task.status === 'not_done')) {
+      this.log(task.apartment_id, 'adhoc_task', id, 'status_changed', task.title, { status: { from: before, to: task.status } });
+    }
+    this.commit();
+  }
+
+  async completeAdhocTask(id: UUID, doneAt: string | null) {
+    const task = this.find(this.db.adhoc ?? [], id);
+    this.requireMember(task.apartment_id);
+    if (task.status === 'done') return;
+    if (task.status === 'cancelled') throw new AppError('not_pending');
+    const at = doneAt ? new Date(doneAt) : new Date();
+    if (at.getTime() > Date.now() + 5 * 60_000 || at.getTime() < Date.now() - 30 * 86_400_000) throw new AppError('invalid_time');
+    const me = this.uid();
+    Object.assign(task, { status: 'done', done_at: at.toISOString(), done_by: me, assignee_id: task.assignee_id ?? me, updated_at: nowIso() });
+    const turn = task.linked_assignment_id ? this.db.assignments.find((a) => a.id === task.linked_assignment_id) : undefined;
+    if (turn && turn.status === 'pending' && !this.db.completions.some((c) => c.assignment_id === turn.id)) {
+      this.db.completions.push({ id: newId(), apartment_id: turn.apartment_id, assignment_id: turn.id, completed_by: me, completed_at: task.done_at!, note: null });
+      turn.status = 'done';
+      turn.completed_at = task.done_at;
+      this.log(turn.apartment_id, 'chore_completion', turn.id, 'completed', this.db.chores.find((c) => c.id === turn.chore_id)?.title ?? null);
+    } else {
+      this.log(task.apartment_id, 'adhoc_task', id, 'completed', task.title);
+    }
+    this.commit();
+  }
+
+  async deleteAdhocTask(id: UUID) {
+    const task = this.find(this.db.adhoc ?? [], id);
+    this.requireMember(task.apartment_id);
+    const me = this.uid();
+    const owner = this.db.members.some((m) => m.apartment_id === task.apartment_id && m.user_id === me && m.role === 'owner');
+    if (task.created_by !== me && !owner) throw new AppError('forbidden');
+    this.db.adhoc = (this.db.adhoc ?? []).filter((x) => x.id !== id);
+    this.log(task.apartment_id, 'adhoc_task', id, 'deleted', task.title);
+    this.commit();
   }
 
   async createNote(apartmentId: UUID, input: Parameters<Repository['createNote']>[1]) {

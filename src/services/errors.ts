@@ -32,6 +32,7 @@ const KNOWN_CODES = [
   'not_a_member',
   'own_turn',
   'not_pending',
+  'invalid_time',
   'forbidden',
 ] as const;
 

@@ -2,11 +2,12 @@
  * DEMO DATA — fictitious household used only by demo mode, stored in this browser's
  * localStorage. It is never sent to Supabase and never mixed with real accounts.
  */
-import { addDays, startOfWeek, todayISO } from '@/domain/dates';
+import { addDays, dateInZone, startOfWeek, todayISO, zonedTimeToISO } from '@/domain/dates';
 import { splitEqually } from '@/domain/money';
 import { generateWeekAssignments } from '@/domain/rotation';
 import type {
   ActivityLog,
+  AdhocTask,
   Apartment,
   CalendarEvent,
   Category,
@@ -57,6 +58,8 @@ export interface DemoDB {
   /** Added in v0.6 too. */
   nudges?: ChoreNudge[];
   notes?: HouseNote[];
+  /** Added in v0.7. */
+  adhoc?: AdhocTask[];
   activity: ActivityLog[];
   nextActivityId: number;
 }
@@ -227,6 +230,38 @@ export function createDemoDB(now: Date = new Date()): DemoDB {
     created_at: at(addDays(today, -3), '09:00:00'),
     updated_at: at(addDays(today, -3), '09:00:00'),
   });
+  // tasks with an exact time (v0.7): mine tonight, one anyone can take, one done earlier today
+  const HOUR = 3_600_000;
+  const local = dateInZone(now, 'America/Bogota');
+  const evening = zonedTimeToISO(local, '18:00', 'America/Bogota');
+  const mineAt = new Date(evening).getTime() > now.getTime() + HOUR ? evening : new Date(Math.ceil((now.getTime() + HOUR) / HOUR) * HOUR).toISOString();
+  const adhoc = (title: string, assignee: string | null, scheduled: string, by: string, extra: Partial<AdhocTask> = {}): AdhocTask => ({
+    id: newId(),
+    apartment_id: apt,
+    chore_id: null,
+    title,
+    assignee_id: assignee,
+    created_by: by,
+    scheduled_at: scheduled,
+    status: 'planned',
+    started_at: null,
+    done_at: null,
+    done_by: null,
+    duration_min: null,
+    note: null,
+    photo_paths: [],
+    linked_assignment_id: null,
+    created_at: new Date(now.getTime() - 3 * HOUR).toISOString(),
+    updated_at: new Date(now.getTime() - 3 * HOUR).toISOString(),
+    ...extra,
+  });
+  const earlier = new Date(now.getTime() - 2 * HOUR).toISOString();
+  db.adhoc = [
+    adhoc('Sacar la ropa de la lavadora', v, mineAt, v, { duration_min: 15 }),
+    adhoc('Recibir el domicilio del mercado', null, new Date(Math.ceil((now.getTime() + 3 * HOUR) / HOUR) * HOUR).toISOString(), s, { note: 'Llega a nombre de Sofía.' }),
+    adhoc('Regar las matas del balcón', m, earlier, m, { status: 'done', done_at: earlier, done_by: m }),
+  ];
+
   db.notes = [
     note('wifi', 'Chapinero-301', 'casa301demo', v),
     note('notice', 'El martes cortan el agua', 'De 8 a. m. a 4 p. m. Llenemos unos baldes el lunes.', s, true, addDays(today, 5)),

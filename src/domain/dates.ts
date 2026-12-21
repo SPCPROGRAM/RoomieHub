@@ -93,3 +93,54 @@ export function formatRelative(ts: string, locale: string, now: Date = new Date(
   if (abs < 86400 * 30) return rtf.format(Math.round(seconds / 86400), 'day');
   return formatDateTime(ts, locale, { dateStyle: 'medium' });
 }
+
+// ---------------------------------------------------------------- time zones (apartment-local)
+// Exact times (ad-hoc tasks) are stored as instants and shown in the apartment's time zone
+// (apartments.timezone, default America/Bogota), whatever the phone's own zone is.
+
+export const DEFAULT_TIMEZONE = 'America/Bogota';
+
+function zoneParts(at: Date, timeZone: string) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(at);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  return { y: get('year'), m: get('month'), d: get('day'), h: get('hour') % 24, mi: get('minute'), s: get('second') };
+}
+
+/** Calendar date of an instant in a time zone. */
+export function dateInZone(at: Date | string, timeZone = DEFAULT_TIMEZONE): ISODate {
+  const p = zoneParts(new Date(at), timeZone);
+  return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
+}
+
+/** "HH:mm" (24 h) of an instant in a time zone. */
+export function timeInZone(at: Date | string, timeZone = DEFAULT_TIMEZONE): string {
+  const p = zoneParts(new Date(at), timeZone);
+  return `${String(p.h).padStart(2, '0')}:${String(p.mi).padStart(2, '0')}`;
+}
+
+/** The instant (ISO string) of a wall-clock date + "HH:mm" in a time zone. */
+export function zonedTimeToISO(date: ISODate, time: string, timeZone = DEFAULT_TIMEZONE): string {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  const [h, mi] = time.split(':').map(Number) as [number, number];
+  const wall = Date.UTC(y, m - 1, d, h, mi);
+  let guess = wall;
+  for (let i = 0; i < 2; i++) {
+    const p = zoneParts(new Date(guess), timeZone);
+    const offset = Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi, p.s) - guess;
+    guess = wall - offset;
+  }
+  return new Date(guess).toISOString();
+}
+
+export function formatTimeInZone(at: Date | string, locale: string, timeZone = DEFAULT_TIMEZONE): string {
+  return new Intl.DateTimeFormat(locale, { timeZone, hour: 'numeric', minute: '2-digit' }).format(new Date(at));
+}

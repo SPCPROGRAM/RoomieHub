@@ -23,6 +23,7 @@ export interface Profile {
   notify_damage?: boolean;
   notify_nudge?: boolean;
   notify_cover?: boolean;
+  notify_adhoc?: boolean;
   created_at: ISODateTime;
   updated_at: ISODateTime;
 }
@@ -299,6 +300,31 @@ export interface HouseNote {
 }
 
 /** Everything the app needs for one apartment, loaded at once (households are small). */
+/** Lifecycle of a task marked for an exact time ("Marcar tarea"). */
+export type AdhocStatus = 'planned' | 'in_progress' | 'done' | 'cancelled' | 'not_done';
+
+export interface AdhocTask {
+  id: UUID;
+  apartment_id: UUID;
+  chore_id: UUID | null;
+  title: string;
+  /** null = available: anyone can take it. */
+  assignee_id: UUID | null;
+  created_by: UUID;
+  scheduled_at: ISODateTime;
+  status: AdhocStatus;
+  started_at: ISODateTime | null;
+  done_at: ISODateTime | null;
+  done_by: UUID | null;
+  duration_min: number | null;
+  note: string | null;
+  photo_paths: string[];
+  /** A pending rotation turn this task closes when done. */
+  linked_assignment_id: UUID | null;
+  created_at: ISODateTime;
+  updated_at: ISODateTime;
+}
+
 export interface Snapshot {
   apartment: Apartment;
   members: Member[];
@@ -320,6 +346,8 @@ export interface Snapshot {
   nudges?: ChoreNudge[];
   /** House board (optional, like absences). */
   notes?: HouseNote[];
+  /** Tasks with an exact time (optional, like absences). */
+  adhoc?: AdhocTask[];
   activity: ActivityLog[];
   fetchedAt: ISODateTime;
 }
