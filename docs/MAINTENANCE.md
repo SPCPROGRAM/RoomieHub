@@ -45,7 +45,7 @@ Si una publicación sale mal: Vercel → proyecto → *Deployments* → en la ve
 
 ## 3. Cambios en la base de datos
 
-- **Nunca** edites ni vuelvas a ejecutar las migraciones ya aplicadas (`20261124000001…0004` y `setup_all.sql`).
+- **Nunca** edites ni vuelvas a ejecutar las migraciones ya aplicadas (todo `supabase/migrations/`). `setup_all.sql` se genera con `npm run db:bundle`.
 - Cada cambio de estructura va en un archivo **nuevo** en `supabase/migrations/` con fecha posterior, ej. `20261210000001_agrega_campo_x.sql`.
 - Pruébalo primero con `npm run test:db` (lo ejecuta en un PostgreSQL local de prueba) y luego pégalo en Supabase → *SQL Editor* → *Run*.
 - Mantén RLS activado en toda tabla nueva.
