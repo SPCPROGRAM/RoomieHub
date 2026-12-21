@@ -11,7 +11,7 @@ import { usePreferences } from '@/providers/PreferencesProvider';
  * Only call it inside routes rendered after the snapshot is ready (see RequireApartment).
  */
 export function useHousehold() {
-  const { snapshot, run, online, fromCache } = useApartment();
+  const { snapshot, run, mark, pending, online, fromCache } = useApartment();
   const { user, mode } = useAuth();
   const { intl } = usePreferences();
   const { t } = useTranslation();
@@ -61,6 +61,9 @@ export function useHousehold() {
     /** Writes are possible (online, or demo mode which is local). */
     canWrite: mode === 'demo' || (online && !fromCache),
     run,
+    /** Mark done / tick the list: works offline too (saved and sent later). */
+    mark,
+    pending,
     memberById,
     activeMembers,
     orderedMembers,

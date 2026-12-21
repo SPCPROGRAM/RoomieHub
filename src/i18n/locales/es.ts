@@ -96,9 +96,16 @@ const es = {
   theme: { light: 'Claro', dark: 'Oscuro', system: 'Sistema', label: 'Tema' },
   language: { label: 'Idioma', es: 'Español', en: 'English' },
   offline: {
-    banner: 'Sin conexión. Estás viendo los últimos datos sincronizados; los cambios están deshabilitados.',
+    banner: 'Sin conexión. Ves los últimos datos sincronizados; puedes marcar tareas y la lista de compras y se enviarán al volver la conexión.',
     lastSync: 'Última sincronización: {{when}}',
     blocked: 'Necesitas conexión para guardar cambios.',
+    queued: 'Guardado en el teléfono. Se enviará cuando vuelva la conexión.',
+    pending_one: '{{count}} cambio por enviar.',
+    pending_other: '{{count}} cambios por enviar.',
+    synced_one: 'Se envió {{count}} cambio que hiciste sin conexión.',
+    synced_other: 'Se enviaron {{count}} cambios que hiciste sin conexión.',
+    dropped_one: '{{count}} cambio ya no aplicaba (alguien lo hizo antes o ya no existe).',
+    dropped_other: '{{count}} cambios ya no aplicaban (alguien los hizo antes o ya no existen).',
   },
   pwa: {
     updateAvailable: 'Hay una nueva versión de RoomieHub.',

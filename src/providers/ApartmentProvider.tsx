@@ -1,9 +1,12 @@
 ﻿import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { startOfWeek, todayISO } from '@/domain/dates';
 import { generateWeekAssignments } from '@/domain/rotation';
+import { applyQueued, enqueueOp, isTransientError, type OfflineOp, type QueuedOp } from '@/domain/offline';
+import { useTranslation } from 'react-i18next';
 import type { Apartment, Snapshot, UUID } from '@/domain/types';
 import { useOnline } from '@/hooks/useOnline';
-import { OfflineError } from '@/services/errors';
+import { OfflineError, toErrorCode } from '@/services/errors';
+import { flushQueue, queueStore, sendOp } from '@/services/offlineQueue';
 import { partsForTables, type Repository } from '@/services/repository';
 import { loadSnapshot as loadCached, saveSnapshot } from '@/services/snapshotCache';
 import { useAuth } from './AuthProvider';
@@ -34,6 +37,13 @@ interface ApartmentState {
    */
   /** `success`: toast after it worked (a function gets the result, e.g. to word it). */
   run: <T>(fn: (repo: Repository) => Promise<T>, opts?: { success?: string | ((value: T) => string); silent?: boolean }) => Promise<RunResult<T>>;
+  /**
+   * Mark a turn or timed task done, or tick the shopping list. Without a connection it is saved on the
+   * phone, shown at once and sent when the connection returns (v0.7). Money never goes this way.
+   */
+  mark: (op: OfflineOp, opts?: { success?: string }) => Promise<RunResult<void>>;
+  /** Actions saved on this phone that are waiting for the connection. */
+  pending: number;
 }
 
 const ApartmentContext = createContext<ApartmentState | null>(null);
@@ -61,6 +71,19 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
   const shownApartment = useRef<UUID | null>(null);
   const generatedFor = useRef(new Set<string>());
   const loadSeq = useRef(0);
+  const { t } = useTranslation();
+  // actions saved offline, waiting to be sent (ref = the latest, for back-to-back taps)
+  const [queue, setQueueState] = useState<QueuedOp[]>([]);
+  const queueRef = useRef<QueuedOp[]>([]);
+  const flushing = useRef(false);
+  const setQueue = useCallback(
+    (next: QueuedOp[]) => {
+      queueRef.current = next;
+      setQueueState(next);
+      if (user && apartmentId) void queueStore.save(user.id, apartmentId, next);
+    },
+    [user, apartmentId],
+  );
 
   // ------------------------------------------------------------ apartments of the user
   const reloadApartments = useCallback(async () => {
@@ -279,11 +302,93 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
     [repo, refresh, toast],
   );
 
+  // ------------------------------------------------------------ offline queue
+  useEffect(() => {
+    queueRef.current = [];
+    setQueueState([]);
+    if (!user || !apartmentId || repo.mode !== 'supabase') return;
+    let alive = true;
+    void queueStore.load(user.id, apartmentId).then((saved) => {
+      if (!alive || saved.length === 0) return;
+      queueRef.current = saved;
+      setQueueState(saved);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [repo, user, apartmentId]);
+
+  const enqueue = useCallback(
+    (op: OfflineOp): RunResult<void> => {
+      const before = queueRef.current;
+      // undoing offline only works for something marked offline too (the server state is unknown)
+      const cancelsQueued = before.some((q) => JSON.stringify(q.op) === JSON.stringify(inverse(op)));
+      if (op.kind === 'uncompleteAssignment' && !cancelsQueued) {
+        toast.error(new OfflineError());
+        return { ok: false };
+      }
+      setQueue(enqueueOp(before, { id: crypto.randomUUID(), at: new Date().toISOString(), op }));
+      toast.info(t('offline.queued'));
+      return { ok: true, value: undefined };
+    },
+    [setQueue, toast, t],
+  );
+
+  const mark = useCallback<ApartmentState['mark']>(
+    async (op, opts) => {
+      if (!user || !apartmentId) return { ok: false };
+      const queueable = repo.mode === 'supabase';
+      if (queueable && (!navigator.onLine || queueRef.current.length > 0)) return enqueue(op);
+      try {
+        await sendOp(repo, apartmentId, user.id, op, null);
+        await refresh();
+        if (opts?.success) toast.success(opts.success);
+        return { ok: true, value: undefined };
+      } catch (e) {
+        // the signal says online but nothing gets through: keep it for later instead of losing it
+        if (queueable && isTransientError(toErrorCode(e))) return enqueue(op);
+        toast.error(e);
+        return { ok: false };
+      }
+    },
+    [repo, user, apartmentId, refresh, toast, enqueue],
+  );
+
+  // send what was saved offline as soon as the connection returns
+  useEffect(() => {
+    if (!online || queue.length === 0 || flushing.current || !user || !apartmentId) return;
+    flushing.current = true;
+    void (async () => {
+      try {
+        const batch = queueRef.current;
+        const result = await flushQueue(repo, apartmentId, user.id, batch);
+        const settled = new Set(batch.slice(0, batch.length - result.left.length).map((q) => q.id));
+        // keep what was added while sending
+        setQueue(queueRef.current.filter((q) => !settled.has(q.id)));
+        await refresh();
+        if (result.sent > 0) toast.success(t('offline.synced', { count: result.sent }));
+        if (result.dropped > 0) toast.info(t('offline.dropped', { count: result.dropped }));
+      } finally {
+        flushing.current = false;
+      }
+    })();
+  }, [online, queue, repo, user, apartmentId, refresh, setQueue, toast, t]);
+
+  const shown = useMemo(() => (snapshot && user && queue.length ? applyQueued(snapshot, queue, user.id) : snapshot), [snapshot, user, queue]);
+
   const value = useMemo<ApartmentState>(
-    () => ({ apartments, apartmentsLoaded, apartmentId, selectApartment, reloadApartments, snapshot, status, fromCache, revalidating, online, refresh, run }),
-    [apartments, apartmentsLoaded, apartmentId, selectApartment, reloadApartments, snapshot, status, fromCache, revalidating, online, refresh, run],
+    () => ({ apartments, apartmentsLoaded, apartmentId, selectApartment, reloadApartments, snapshot: shown, status, fromCache, revalidating, online, refresh, run, mark, pending: queue.length }),
+    [apartments, apartmentsLoaded, apartmentId, selectApartment, reloadApartments, shown, status, fromCache, revalidating, online, refresh, run, mark, queue.length],
   );
   return <ApartmentContext.Provider value={value}>{children}</ApartmentContext.Provider>;
+}
+
+/** The action that undoes `op` (none for timed tasks: done is final). */
+function inverse(op: OfflineOp): OfflineOp | null {
+  if (op.kind === 'completeAssignment') return { kind: 'uncompleteAssignment', assignmentId: op.assignmentId };
+  if (op.kind === 'uncompleteAssignment') return { kind: 'completeAssignment', assignmentId: op.assignmentId };
+  if (op.kind === 'setPurchased') return { ...op, purchased: !op.purchased };
+  return null;
 }
 
 export function useApartment(): ApartmentState {

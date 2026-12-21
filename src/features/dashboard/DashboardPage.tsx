@@ -177,7 +177,6 @@ function Hero({
           <button
             type="button"
             onClick={() => void toggleAssignment(h, next, t)}
-            disabled={!h.canWrite}
             aria-label={`${t('chores.complete')}: ${choreTitle(next)}`}
             className="pressable grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white text-brand-700 shadow-lg shadow-black/10 hover:scale-105 disabled:opacity-50"
           >
@@ -198,7 +197,6 @@ function Hero({
           <button
             type="button"
             onClick={() => void completeTask(h, nextAdhoc, t)}
-            disabled={!h.canWrite}
             aria-label={`${t('tasks.actions.done')}: ${nextAdhoc.title}`}
             className="pressable grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/90 text-brand-700 shadow-lg shadow-black/10 hover:scale-105 disabled:opacity-50"
           >
@@ -379,7 +377,6 @@ export default function DashboardPage() {
                         type="button"
                         aria-label={done ? t('chores.undoComplete') : t('chores.complete')}
                         aria-pressed={done}
-                        disabled={!h.canWrite}
                         onClick={() => void toggleAssignment(h, a, t)}
                         className={cn(
                           'grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 transition-all duration-200 active:scale-90',

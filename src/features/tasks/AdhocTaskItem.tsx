@@ -46,7 +46,7 @@ export function AdhocTaskItem({ h, task, showDay = false }: { h: Household; task
         <button
           type="button"
           onClick={() => open && void completeTask(h, task, t)}
-          disabled={!h.canWrite || !open}
+          disabled={!open}
           aria-label={`${t('tasks.actions.done')}: ${task.title}`}
           className={cn(
             'pressable grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 transition-colors disabled:cursor-default',

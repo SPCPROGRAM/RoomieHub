@@ -155,7 +155,7 @@ export function AssignmentRow({
       <button
         type="button"
         onClick={() => void toggle()}
-        disabled={!h.canWrite || assignment.status === 'skipped'}
+        disabled={assignment.status === 'skipped'}
         aria-label={done ? t('chores.undoComplete') : t('chores.complete')}
         aria-pressed={done}
         className={cn(

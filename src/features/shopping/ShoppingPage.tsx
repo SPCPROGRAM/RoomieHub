@@ -165,8 +165,7 @@ export default function ShoppingPage() {
           type="button"
           aria-label={done ? t('shopping.markPending') : t('shopping.markPurchased')}
           aria-pressed={done}
-          disabled={!h.canWrite}
-          onClick={() => void h.run((repo) => repo.setPurchased(item, !done, h.userId))}
+          onClick={() => void h.mark({ kind: 'setPurchased', itemId: item.id, purchased: !done })}
           className={cn(
             'grid h-7 w-7 shrink-0 place-items-center rounded-lg border-2 transition-all active:scale-90 disabled:opacity-40',
             done ? 'border-brand-500 bg-brand-500 text-white' : 'border-line text-transparent hover:border-brand-400 hover:text-brand-400',
