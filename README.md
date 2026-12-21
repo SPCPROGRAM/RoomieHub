@@ -51,7 +51,7 @@ npm run dev                    # http://localhost:5173
 
 ## Variables de entorno
 
-Ver [.env.example](.env.example). Solo claves públicas: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_APP_URL`, `VITE_ENABLE_DEMO`. **Nunca** pongas la `service_role` key en el cliente.
+Ver [.env.example](.env.example). Solo claves públicas: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_APP_URL`, `VITE_ENABLE_DEMO`, `VITE_VAPID_PUBLIC_KEY`. **Nunca** pongas la `service_role` key en el cliente.
 
 ## Documentación
 
