@@ -170,6 +170,13 @@ export function dedupeKey(job: 'daily' | 'due' | 'damage' | 'nudge' | 'cover' | 
 // (key adhoc:<id>:<scheduled_at>) makes the overlap harmless. Postponing changes scheduled_at,
 // hence the key, so the task is announced again at its new time.
 
+/**
+ * The Sunday summary starts with the 0.7 release (2026-12-31): this function is deployed earlier,
+ * and the 0.6 app has no switch to turn the summary off. Dates are YYYY-MM-DD in Bogotá.
+ */
+export const WEEKLY_FROM = '2026-12-31';
+export const weeklyStarted = (today: string) => today >= WEEKLY_FROM;
+
 export const SLOT_WINDOW_MIN = 6;
 export const ADHOC_REMINDER_MIN = 60;
 
