@@ -8,6 +8,7 @@ import { APP_VERSION, CHANGELOG, CREDITS } from '@/config/changelog';
 import { formatDate } from '@/domain/dates';
 import { useAuth } from '@/providers/AuthProvider';
 import { usePreferences } from '@/providers/PreferencesProvider';
+import { ErrorLogCard } from './ErrorLogCard';
 
 export default function AboutPage() {
   const { t } = useTranslation();
@@ -95,6 +96,9 @@ export default function AboutPage() {
             </ol>
           </CardBody>
         </Card>
+      </div>
+      <div className="mt-5">
+        <ErrorLogCard />
       </div>
     </>
   );
