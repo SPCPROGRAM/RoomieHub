@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DemoRepository } from '@/services/demoRepository';
 import { createDemoDB, DEMO_APARTMENT_ID, DEMO_USERS } from '@/services/demoSeed';
 import { computeBalances } from '@/domain/money';
@@ -50,18 +50,31 @@ describe('DemoRepository', () => {
     expect(after.assignments.find((a) => a.id === pending.id)!.status).toBe('pending');
   });
 
+  describe('with a fixed clock', () => {
+    // The seed depends on "today": on some weekdays the current week had no two pending turns of
+    // different people, so the test used to depend on the day it ran. Pin a Wednesday.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-16T12:00:00'));
+      repo.reset();
+    });
+    afterEach(() => vi.useRealTimers());
+
   it('enforces swap rules', async () => {
     const snap = await repo.loadSnapshot(DEMO_APARTMENT_ID);
-    const week = snap.assignments.find((a) => a.status === 'pending')!.week_start;
+    const week = '2026-12-14';
     const pending = snap.assignments.filter((a) => a.week_start === week && a.status === 'pending' && a.occurrence === 0);
     const a = pending[0]!;
     const b = pending.find((x) => x.assignee_id !== a.assignee_id)!;
+    expect(a).toBeDefined();
+    expect(b).toBeDefined();
     await repo.swapAssignments(a.id, b.id);
     const after = await repo.loadSnapshot(DEMO_APARTMENT_ID);
     expect(after.assignments.find((x) => x.id === a.id)!.assignee_id).toBe(b.assignee_id);
     expect(after.assignments.find((x) => x.id === a.id)!.original_assignee_id).toBe(a.original_assignee_id);
     const done = after.assignments.find((x) => x.status === 'done')!;
     await expect(repo.swapAssignments(done.id, a.id)).rejects.toThrow();
+  });
   });
 
   it('only lets the creator delete a settlement', async () => {
