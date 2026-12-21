@@ -9,11 +9,12 @@ import { DEMO_USERS } from '@/services/demoSeed';
 export const [VALENTINA, MATEO, SOFIA] = DEMO_USERS;
 
 /** Render the real app (all providers + routes) on top of a fresh demo repository. */
-export async function renderApp(path = '/', opts: { signedInAs?: string | null; lang?: 'es' | 'en' } = {}) {
+export async function renderApp(path = '/', opts: { signedInAs?: string | null; lang?: 'es' | 'en'; setup?: (repo: DemoRepository) => void } = {}) {
   await i18n.changeLanguage(opts.lang ?? 'es');
   localStorage.setItem('rh.mode', 'demo');
   const repo = new DemoRepository(localStorage);
   repo.reset();
+  opts.setup?.(repo);
   const who = opts.signedInAs === undefined ? VALENTINA.id : opts.signedInAs;
   if (who) repo.signInAs(who);
   const router = createMemoryRouter(routes, { initialEntries: [path] });

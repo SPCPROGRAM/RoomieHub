@@ -102,6 +102,7 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
       if (!snap.rotation.auto_generate) return false;
       const week = startOfWeek(todayISO());
       const key = `${snap.apartment.id}#${week}`;
+      // the key guards against generating twice in parallel; it is dropped again if the insert fails
       if (generatedFor.current.has(key)) return false;
       generatedFor.current.add(key);
       const activeIds = new Set(snap.members.filter((m) => m.left_at === null).map((m) => m.user_id));
@@ -119,7 +120,10 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
         await repo.updateRotation(snap.apartment.id, { last_generated_week: week });
         return true;
       } catch {
-        return false; // another roomie may have generated it first; the next refresh shows it
+        // another roomie may have generated it first (the next refresh shows it), or we were
+        // offline: forget the key so the next refresh tries again instead of never retrying
+        generatedFor.current.delete(key);
+        return false;
       }
     },
     [repo],
