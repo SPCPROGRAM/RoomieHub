@@ -1,19 +1,23 @@
 # RoomieHub: guía para la IA que trabaje en este proyecto
 
 RoomieHub es una PWA para organizar un apartamento compartido (2 a 20 roomies):
-tareas con rotación justa, tareas con hora exacta, calendario, reportes de daños con fotos,
-estadísticas y (activables por apartamento) Finanzas y Mercado.
+tareas con rotación justa, tareas con hora exacta, tablero del hogar, calendario,
+reportes de daños con fotos, comentarios y reacciones, estadísticas, modo sin conexión
+con cola y (activables por apartamento) Finanzas y Mercado.
 Stack: React 19, TypeScript estricto, Vite, Tailwind 4, Supabase (Auth, Postgres con RLS,
 Storage, Realtime, Edge Functions), Vercel. Dueño: Sebastián (Skain_Dev), que NO es
 programador experto: explica cada cambio en español sencillo y en pocas líneas.
 
 ## Reglas que NUNCA se rompen
-1. Antes de terminar cualquier cambio, correr typecheck, lint, test y build. Si algo falla, arreglarlo o avisar.
+1. Antes de terminar cualquier cambio, correr typecheck, lint, test, build y `npm run size`
+   (límite de 175 KB gzip en primera carga). Si algo falla, arreglarlo o avisar.
 2. Cambios pequeños y mínimos. No reescribir ni "mejorar" cosas que no se pidieron.
 3. Migraciones: archivos NUEVOS en supabase/migrations/ (fecha posterior a la última), nunca editar los
    ya aplicados, siempre idempotentes, solo cambios aditivos (no borrar ni renombrar columnas).
+   Al añadir una migración, correr `npm run db:bundle` para regenerar `supabase/setup_all.sql`.
 4. NUNCA aplicar migraciones, borrar datos, rotar secretos ni cambiar variables de entorno en producción
    sin preguntarme antes y sin haber hecho una copia de seguridad.
+   ⚠️ NUNCA ejecutar `supabase db push` en producción (no hay historial remoto de migraciones).
 5. Nunca mostrar ni guardar en el repo claves, secretos ni la service_role key.
 6. Todo texto visible va en es.ts y en.ts (las dos, con las mismas claves).
 7. La lógica de cálculo vive en src/domain (funciones puras con pruebas). Los datos pasan por la interfaz

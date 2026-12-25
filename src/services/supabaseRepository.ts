@@ -325,7 +325,7 @@ export class SupabaseRepository implements Repository {
   async createCategory(apartmentId: UUID, input: Pick<Category, 'scope' | 'name' | 'color'>): Promise<Category> {
     return check(await this.sb.from('categories').insert({ apartment_id: apartmentId, ...input }).select('*').single()) as Category;
   }
-  async updateCategory(id: UUID, patch: Partial<Pick<Category, 'name' | 'color'>>) {
+  async updateCategory(id: UUID, patch: Parameters<Repository['updateCategory']>[1]) {
     check(await this.sb.from('categories').update(patch).eq('id', id));
   }
   async deleteCategory(id: UUID) {
