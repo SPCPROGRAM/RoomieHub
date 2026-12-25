@@ -66,8 +66,6 @@ const es = {
     title: 'Información de la app',
     version: 'Versión {{version}}',
     madeBy: 'Producto, diseño, desarrollo y programación',
-    coDeveloper: 'Desarrollado junto con',
-    coDeveloperNote: 'Desarrollada en equipo: {{author}} lideró el producto y participó activamente en el diseño, el desarrollo y la programación; Claude (Anthropic) colaboró en la programación, las pruebas y el despliegue.',
     github: 'Perfil de GitHub',
     credits: 'RoomieHub fue creada por {{author}} para organizar el hogar compartido.',
     betaNote: 'Estás usando una versión beta: puede haber errores. Si encuentras alguno, cuéntaselo a {{author}}.',
