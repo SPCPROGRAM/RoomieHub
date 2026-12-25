@@ -1,7 +1,7 @@
 {
   "name": "roomiehub",
   "private": true,
-  "version": "0.7.0-beta",
+  "version": "0.8.0-beta",
   "description": "RoomieHub — Tu gente. Un hogar. Todo organizado.",
   "type": "module",
   "scripts": {

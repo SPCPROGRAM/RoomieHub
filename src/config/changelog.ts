@@ -20,6 +20,27 @@ export const CREDITS = {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.8.0',
+    date: '2027-01-07',
+    channel: 'beta',
+    changes: {
+      es: [
+        'Inicio más limpio y calmado: tus tareas van primero, el encabezado destaca una sola acción prioritaria y ya no aparecen dos avisos de bienvenida apilados.',
+        'En el celular puedes cambiar de apartamento con un toque, directo desde el nombre en la barra superior.',
+        'Crear una tarea es más rápido: categoría, esfuerzo, descripción y pasos quedan guardados en «Opciones avanzadas».',
+        'Mercado más cómodo con una sola mano: «Estoy en la tienda» pasa a primer plano y basta tocar un producto para editarlo o eliminarlo.',
+        'Más rápida al abrir e iniciar sesión (descarga menos datos en el celular) y fechas siempre en la hora de la casa, incluso si estás de viaje.',
+      ],
+      en: [
+        'Cleaner, calmer home screen: your tasks come first, the top card highlights one priority action, and welcome notices no longer stack on top of each other.',
+        'On phones, tap the apartment name in the top bar to switch households in one tap.',
+        'Creating a chore is faster: category, effort, description and steps are tucked under “More options”.',
+        'One-handed grocery list: “I’m at the store” moves up front, and tapping any item opens edit and delete.',
+        'Faster sign-in and first load on mobile, plus dates always aligned to the household’s time zone even when you travel.',
+      ],
+    },
+  },
+  {
     version: '0.7.0',
     date: '2026-12-31',
     channel: 'beta',
