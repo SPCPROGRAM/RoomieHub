@@ -38,8 +38,8 @@ function DataTable({ caption, headers, rows, visible = false }: { caption: strin
       <caption className={visible ? 'sr-only' : undefined}>{caption}</caption>
       <thead>
         <tr>
-          {headers.map((h) => (
-            <th key={h} scope="col">
+          {headers.map((h, i) => (
+            <th key={`${h}-${i}`} scope="col">
               {h}
             </th>
           ))}

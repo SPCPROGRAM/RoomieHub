@@ -31,7 +31,7 @@ function formatQty(q: number, intl: string) {
   return new Intl.NumberFormat(intl, { maximumFractionDigits: 2 }).format(q);
 }
 
-function ItemSheet({ h, open, onClose, item }: { h: Household; open: boolean; onClose: () => void; item: ShoppingItem | null }) {
+function ItemSheet({ h, open, onClose, item, onDelete }: { h: Household; open: boolean; onClose: () => void; item: ShoppingItem | null; onDelete?: (item: ShoppingItem) => Promise<boolean> }) {
   const { t } = useTranslation();
   const { register, handleSubmit, reset, formState } = useForm<ShoppingValues>({ resolver: zodResolver(shoppingSchema) });
   const [owner, setOwner] = useState('');
@@ -72,6 +72,19 @@ function ItemSheet({ h, open, onClose, item }: { h: Household; open: boolean; on
       title={item ? t('shopping.editItem') : t('shopping.newItem')}
       footer={
         <>
+          {item && onDelete && (
+            <Button
+              variant="ghost"
+              className="mr-auto text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-500/10"
+              icon={<Trash2 className="h-4 w-4" />}
+              disabled={!h.canWrite}
+              onClick={async () => {
+                if (await onDelete(item)) onClose();
+              }}
+            >
+              {t('common.delete')}
+            </Button>
+          )}
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
@@ -197,15 +210,44 @@ export default function ShoppingPage() {
 
   const remove = async (item: ShoppingItem) => {
     if (await confirm({ title: t('common.delete'), message: t('shopping.deleteConfirm'), danger: true, confirmLabel: t('common.delete') })) {
-      await h.run((repo) => repo.deleteShoppingItem(item.id));
+      const r = await h.run((repo) => repo.deleteShoppingItem(item.id));
+      return r.ok;
     }
+    return false;
   };
 
   const row = (item: ShoppingItem) => {
     const assignee = item.assigned_to ? h.memberById.get(item.assigned_to) : undefined;
     const done = item.status === 'purchased';
+    const content = (
+      <>
+        <p className={cn('truncate font-medium', done && 'text-muted')}>
+          {item.name}
+          <span className="tabular ml-2 text-sm font-normal text-muted">
+            {formatQty(item.quantity, h.intl)} {item.unit ?? ''}
+          </span>
+        </p>
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted">
+          {item.owner_id && <span className="font-medium">{t('shopping.ownerOf', { name: h.nameOf(item.owner_id) })}</span>}
+          {done && item.expense_id && (
+            <span className="inline-flex items-center gap-1">
+              <Receipt className="h-3 w-3" aria-hidden />
+              {t('shopping.inExpense')}
+            </span>
+          )}
+          {done ? (
+            <span>{t('shopping.purchasedBy', { name: h.nameOf(item.purchased_by), when: item.purchased_at ? formatRelative(item.purchased_at, h.intl) : '' })}</span>
+          ) : (
+            <>
+              {item.estimated_price ? <span className="tabular">{h.money(item.estimated_price)}</span> : null}
+              {item.notes && <span className="truncate">{item.notes}</span>}
+            </>
+          )}
+        </div>
+      </>
+    );
     return (
-      <li key={item.id} className="group flex items-center gap-3 py-3">
+      <li key={item.id} className="group flex items-center gap-3 py-2.5">
         <button
           type="button"
           aria-label={done ? t('shopping.markPending') : t('shopping.markPurchased')}
@@ -221,38 +263,27 @@ export default function ShoppingPage() {
         >
           <Check className="h-4 w-4" strokeWidth={3} />
         </button>
-        <div className="min-w-0 flex-1">
-          <p className={cn('truncate font-medium', done && 'text-muted')}>
-            {item.name}
-            <span className="tabular ml-2 text-sm font-normal text-muted">
-              {formatQty(item.quantity, h.intl)} {item.unit ?? ''}
-            </span>
-          </p>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted">
-            {item.owner_id && <span className="font-medium">{t('shopping.ownerOf', { name: h.nameOf(item.owner_id) })}</span>}
-            {done && item.expense_id && (
-              <span className="inline-flex items-center gap-1">
-                <Receipt className="h-3 w-3" aria-hidden />
-                {t('shopping.inExpense')}
-              </span>
-            )}
-            {done ? (
-              <span>{t('shopping.purchasedBy', { name: h.nameOf(item.purchased_by), when: item.purchased_at ? formatRelative(item.purchased_at, h.intl) : '' })}</span>
-            ) : (
-              <>
-                {item.estimated_price ? <span className="tabular">{h.money(item.estimated_price)}</span> : null}
-                {item.notes && <span className="truncate">{item.notes}</span>}
-              </>
-            )}
-          </div>
-        </div>
+        {!done && h.canWrite ? (
+          <button
+            type="button"
+            onClick={() => {
+              setEditing(item);
+              setOpen(true);
+            }}
+            className="min-h-11 min-w-0 flex-1 rounded-lg py-1 text-left hover:text-ink"
+          >
+            {content}
+          </button>
+        ) : (
+          <div className="min-w-0 flex-1 py-1">{content}</div>
+        )}
         {!done && assignee && <Avatar name={assignee.profile.display_name} color={assignee.profile.avatar_color} size="sm" />}
-        <div className="flex gap-0.5 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 sm:focus-within:opacity-100">
-          {done ? (
+        {done ? (
+          <div className="flex gap-0.5">
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8"
+              className="h-8 w-8 touch:h-11 touch:w-11"
               disabled={!h.canWrite}
               title={t('shopping.buyAgain')}
               aria-label={t('shopping.buyAgain')}
@@ -260,15 +291,20 @@ export default function ShoppingPage() {
             >
               <RotateCcw className="h-4 w-4" />
             </Button>
-          ) : (
+            <Button variant="ghost" size="icon" className="hidden h-8 w-8 hover:text-rose-600 sm:inline-flex" disabled={!h.canWrite} onClick={() => void remove(item)} aria-label={t('common.delete')}>
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          </div>
+        ) : (
+          <div className="hidden gap-0.5 sm:flex sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 sm:focus-within:opacity-100">
             <Button variant="ghost" size="icon" className="h-8 w-8" disabled={!h.canWrite} onClick={() => { setEditing(item); setOpen(true); }} aria-label={t('common.edit')}>
               <Pencil className="h-4 w-4" />
             </Button>
-          )}
-          <Button variant="ghost" size="icon" className="h-8 w-8 hover:text-rose-600" disabled={!h.canWrite} onClick={() => void remove(item)} aria-label={t('common.delete')}>
-            <Trash2 className="h-4 w-4" />
-          </Button>
-        </div>
+            <Button variant="ghost" size="icon" className="h-8 w-8 hover:text-rose-600" disabled={!h.canWrite} onClick={() => void remove(item)} aria-label={t('common.delete')}>
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          </div>
+        )}
       </li>
     );
   };
@@ -279,20 +315,21 @@ export default function ShoppingPage() {
         title={t('shopping.title')}
         subtitle={t('shopping.subtitle')}
         actions={
-          <Button icon={<Plus className="h-4 w-4" />} disabled={!h.canWrite} onClick={() => { setEditing(null); setOpen(true); }}>
-            {t('shopping.newItem')}
+          <Button variant={store || pending.length > 0 ? 'primary' : 'secondary'} icon={<ShoppingCart className="h-4 w-4" />} aria-pressed={store} onClick={() => setStore((v) => !v)}>
+            {t('shopping.store.enter')}
           </Button>
         }
       />
-      {/* secondary tools in one row under the title (they used to push the main action to a second line) */}
-      <div className="-mt-2 mb-5 flex flex-wrap gap-2">
-        <Button size="sm" variant={store ? 'primary' : 'secondary'} icon={<ShoppingCart className="h-4 w-4" />} aria-pressed={store} onClick={() => setStore((v) => !v)}>
-          {t('shopping.store.enter')}
-        </Button>
-        <Button size="sm" variant="secondary" icon={<LayoutList className="h-4 w-4" />} onClick={() => setTemplatesOpen(true)}>
-          {t('shopping.templates.title')}
-        </Button>
-      </div>
+      {!store && (
+        <div className="-mt-2 mb-5 flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" icon={<LayoutList className="h-4 w-4" />} onClick={() => setTemplatesOpen(true)}>
+            {t('shopping.templates.title')}
+          </Button>
+          <Button size="sm" variant="ghost" icon={<Plus className="h-4 w-4" />} disabled={!h.canWrite} onClick={() => { setEditing(null); setOpen(true); }}>
+            {t('shopping.addWithDetails')}
+          </Button>
+        </div>
+      )}
       {store ? (
         <StoreMode h={h} onExit={() => setStore(false)} />
       ) : (
@@ -324,7 +361,7 @@ export default function ShoppingPage() {
               type="button"
               disabled={!h.canWrite}
               onClick={() => void addAgain(s as ShoppingItem)}
-              className="pressable min-h-9 rounded-full border border-line px-3 text-sm hover:bg-sunken disabled:opacity-50"
+              className="pressable min-h-9 touch:min-h-11 rounded-full border border-line px-3 text-sm hover:bg-sunken disabled:opacity-50"
               aria-label={t('shopping.addSuggestion', { name: s.name })}
             >
               + {s.name}
@@ -387,7 +424,7 @@ export default function ShoppingPage() {
       </>
       )}
 
-      <ItemSheet h={h} open={open} onClose={() => setOpen(false)} item={editing} />
+      <ItemSheet h={h} open={open} onClose={() => setOpen(false)} item={editing} onDelete={remove} />
       <TemplatesSheet h={h} open={templatesOpen} onClose={() => setTemplatesOpen(false)} />
       {h.modules.finances && <PurchaseExpenseSheet h={h} open={toExpenseOpen} onClose={() => setToExpenseOpen(false)} />}
     </>

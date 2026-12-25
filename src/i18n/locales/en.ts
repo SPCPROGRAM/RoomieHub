@@ -269,6 +269,7 @@ const en: Shape<typeof es> = {
     nextUp: 'Your next chore',
     ringLabel: '{{done}} of {{total}} of your chores done this week',
     ringMine: 'yours',
+    homeOverview: 'Household overview',
   },
   turn: {
     details: 'Turn details',
@@ -350,6 +351,7 @@ const en: Shape<typeof es> = {
     dueWeekday: 'Due day',
     effort: 'Effort',
     effortHint: '1 = quick, 5 = heavy. Used to measure workload.',
+    moreOptions: 'More options (optional)',
     freq: {
       daily: 'Daily',
       twice_weekly: 'Twice a week',
@@ -795,6 +797,7 @@ const en: Shape<typeof es> = {
     title: 'Grocery list',
     subtitle: "What's missing at home, visible to everyone.",
     newItem: 'Add item',
+    addWithDetails: 'With price or details',
     editItem: 'Edit item',
     name: 'Item',
     namePlaceholder: 'e.g. Milk',

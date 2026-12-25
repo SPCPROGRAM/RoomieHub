@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Activity, AlarmClock, AlarmClockPlus, CalendarDays, CalendarPlus, Check, ChevronRight, ListChecks, Megaphone, Pin, Plus, Receipt, ShoppingBasket, Sparkles, Wallet, Wrench } from 'lucide-react';
+import { Activity, AlarmClock, AlarmClockPlus, CalendarDays, Check, ChevronRight, ListChecks, Megaphone, Pin, Receipt, ShoppingBasket, Sparkles, Wallet, Wrench } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Section } from '@/components/layout/navItems';
 import { ActivityFeed } from '@/components/shared/ActivityFeed';
@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { EmptyState, ProgressBar } from '@/components/ui/Feedback';
 import { TourOfferCard } from '@/features/onboarding/TourOfferCard';
-import { WhatsNewCard } from '@/features/about/WhatsNewCard';
+import { useWhatsNew, WhatsNewCardView } from '@/features/about/WhatsNewCard';
 import { ProgressRing } from '@/components/ui/ProgressRing';
 import { myTasksToday, nextTask, overdueTasks } from '@/domain/adhoc';
 import { homeNotices } from '@/domain/board';
@@ -30,24 +30,21 @@ import { AdhocTaskItem } from '@/features/tasks/AdhocTaskItem';
 import { WeekCard } from './WeekCard';
 import { completeTask, tasksOf, timezoneOf } from '@/features/tasks/taskActions';
 
-function QuickAction({ to, icon, label, section }: { to: string; icon: ReactNode; label: string; section: Section }) {
-  return (
-    <Link to={to} data-section={section} className="pressable lift flex flex-col items-start gap-3 rounded-2xl border border-line bg-surface p-4 text-sm font-medium shadow-card hover:border-(--accent)">
-      <span className="grid h-10 w-10 place-items-center rounded-xl bg-(--accent-soft) text-(--accent-ink)">{icon}</span>
-      {label}
-    </Link>
-  );
+/** Never stack two welcome notices on top of each other: release notes take priority over the guide offer. */
+function HomeWelcomeNotice() {
+  const whatsNew = useWhatsNew();
+  if (whatsNew.show) return <WhatsNewCardView state={whatsNew} />;
+  return <TourOfferCard />;
 }
 
-/** A headline number in its section's colour; the whole tile is the link to that section. */
+/** A quiet headline metric; the whole tile links to its section. */
 function StatTile({ to, section, icon, label, value, children, className }: { to: string; section: Section; icon: ReactNode; label: string; value: ReactNode; children?: ReactNode; className?: string }) {
   return (
     <Link to={to} data-section={section} className={cn('pressable lift group block rounded-card', className)}>
-      <Card className="relative h-full overflow-hidden p-4 group-hover:border-(--accent)">
-        <span className="absolute inset-x-0 top-0 h-1 bg-(--accent) opacity-80" aria-hidden />
+      <Card className="h-full p-4 transition-colors group-hover:border-(--accent)/60">
         <div className="flex items-center gap-2 text-xs font-medium text-muted">
           <span className="grid h-6 w-6 place-items-center rounded-lg bg-(--accent-soft) text-(--accent-ink)">{icon}</span>
-          <span className="min-w-0 leading-tight">{label}</span>
+          <span className="min-w-0 truncate leading-tight">{label}</span>
         </div>
         <p className="tabular mt-2.5 text-2xl font-semibold tracking-tight">{value}</p>
         {children}
@@ -174,51 +171,60 @@ function Hero({
         )}
       </div>
 
-      {next && (
-        <div className="relative mt-5 flex items-center gap-3 rounded-2xl bg-white/12 p-3 ring-1 ring-white/15 backdrop-blur-sm">
-          <button
-            type="button"
-            onClick={() => void toggleAssignment(h, next, t)}
-            aria-label={`${t('chores.complete')}: ${choreTitle(next)}`}
-            className="pressable grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white text-brand-700 shadow-lg shadow-black/10 hover:scale-105 disabled:opacity-50"
-          >
-            <Check className="h-5 w-5" strokeWidth={3} />
-          </button>
-          <div className="min-w-0 flex-1">
-            <p className="text-2xs font-semibold uppercase tracking-wider text-white/65">{t('dashboard.nextUp')}</p>
-            <p className="truncate font-semibold">{choreTitle(next)}</p>
-          </div>
-          <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold', displayStatus(next, today) === 'overdue' ? 'bg-rose-500 text-white' : next.due_date === today ? 'bg-amber-300 text-amber-950' : 'bg-white/15 text-white')}>
-            {displayStatus(next, today) === 'overdue' ? t('chores.status.overdue') : dayLabel(next.due_date)}
-          </span>
-        </div>
-      )}
-
-      {nextAdhoc && (
-        <div className="relative mt-2.5 flex items-center gap-3 rounded-2xl bg-white/12 p-3 ring-1 ring-white/15 backdrop-blur-sm">
-          <button
-            type="button"
-            onClick={() => void completeTask(h, nextAdhoc, t)}
-            aria-label={`${t('tasks.actions.done')}: ${nextAdhoc.title}`}
-            className="pressable grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/90 text-brand-700 shadow-lg shadow-black/10 hover:scale-105 disabled:opacity-50"
-          >
-            <AlarmClock className="h-5 w-5" strokeWidth={2.4} />
-          </button>
-          <div className="min-w-0 flex-1">
-            <p className="text-2xs font-semibold uppercase tracking-wider text-white/65">{t('tasks.next')}</p>
-            <p className="truncate font-semibold">{nextAdhoc.title}</p>
-          </div>
-          <span className="tabular shrink-0 rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold text-white">{formatTimeInZone(nextAdhoc.scheduled_at, h.intl, timezoneOf(h))}</span>
-        </div>
-      )}
+      {/* At most ONE priority action inside the hero: overdue turn → upcoming timed task → next turn */}
+      {(() => {
+        const showAdhocFirst = nextAdhoc && (!next || displayStatus(next, today) !== 'overdue');
+        if (showAdhocFirst && nextAdhoc) {
+          return (
+            <div className="relative mt-5 flex items-center gap-3 rounded-2xl bg-white/12 p-3 ring-1 ring-white/15 backdrop-blur-sm">
+              <button
+                type="button"
+                onClick={() => void completeTask(h, nextAdhoc, t)}
+                aria-label={`${t('tasks.actions.done')}: ${nextAdhoc.title}`}
+                className="pressable grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white text-brand-700 shadow-lg shadow-black/10 hover:scale-105 disabled:opacity-50"
+              >
+                <AlarmClock className="h-5 w-5" strokeWidth={2.4} />
+              </button>
+              <div className="min-w-0 flex-1">
+                <p className="text-2xs font-semibold uppercase tracking-wider text-white/70">{t('tasks.next')}</p>
+                <p className="truncate font-semibold">{nextAdhoc.title}</p>
+              </div>
+              <span className="tabular shrink-0 rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold text-white">{formatTimeInZone(nextAdhoc.scheduled_at, h.intl, timezoneOf(h))}</span>
+            </div>
+          );
+        }
+        if (next) {
+          return (
+            <div className="relative mt-5 flex items-center gap-3 rounded-2xl bg-white/12 p-3 ring-1 ring-white/15 backdrop-blur-sm">
+              <button
+                type="button"
+                onClick={() => void toggleAssignment(h, next, t)}
+                aria-label={`${t('chores.complete')}: ${choreTitle(next)}`}
+                className="pressable grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white text-brand-700 shadow-lg shadow-black/10 hover:scale-105 disabled:opacity-50"
+              >
+                <Check className="h-5 w-5" strokeWidth={3} />
+              </button>
+              <div className="min-w-0 flex-1">
+                <p className="text-2xs font-semibold uppercase tracking-wider text-white/70">{t('dashboard.nextUp')}</p>
+                <p className="truncate font-semibold">{choreTitle(next)}</p>
+              </div>
+              <span className={cn('shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold', displayStatus(next, today) === 'overdue' ? 'bg-rose-500 text-white' : next.due_date === today ? 'bg-amber-300 text-amber-950' : 'bg-white/15 text-white')}>
+                {displayStatus(next, today) === 'overdue' ? t('chores.status.overdue') : dayLabel(next.due_date)}
+              </span>
+            </div>
+          );
+        }
+        return null;
+      })()}
     </section>
   );
 }
 
-/** "Mis tareas de hoy": tasks with an exact time (mine and available), plus unconfirmed ones from earlier days. */
+/** "Mis tareas de hoy": shown only when there are timed tasks today or unconfirmed ones, keeping Home calm. */
 function MyTasksToday({ h, today, late }: { h: Household; today: AdhocTask[]; late: AdhocTask[] }) {
   const { t } = useTranslation();
   const [, setParams] = useSearchParams();
+  if (today.length === 0 && late.length === 0) return null;
   const mark = () =>
     setParams((p) => {
       p.set('mark', '1');
@@ -237,27 +243,21 @@ function MyTasksToday({ h, today, late }: { h: Household; today: AdhocTask[]; la
         }
       />
       <CardBody>
-        {today.length === 0 && late.length === 0 ? (
-          <p className="text-sm text-subtle">{t('tasks.myTodayEmpty')}</p>
-        ) : (
+        {late.length > 0 && (
           <>
-            {late.length > 0 && (
-              <>
-                <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400">{t('tasks.overdue')}</p>
-                <ul className="mb-3 space-y-0.5">
-                  {late.map((x) => (
-                    <AdhocTaskItem key={x.id} h={h} task={x} showDay />
-                  ))}
-                </ul>
-              </>
-            )}
-            <ul className="space-y-0.5">
-              {today.map((x) => (
-                <AdhocTaskItem key={x.id} h={h} task={x} />
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400">{t('tasks.overdue')}</p>
+            <ul className="mb-3 space-y-0.5">
+              {late.map((x) => (
+                <AdhocTaskItem key={x.id} h={h} task={x} showDay />
               ))}
             </ul>
           </>
         )}
+        <ul className="space-y-0.5">
+          {today.map((x) => (
+            <AdhocTaskItem key={x.id} h={h} task={x} />
+          ))}
+        </ul>
       </CardBody>
     </Card>
   );
@@ -303,203 +303,189 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6">
       <Hero h={h} mine={mine} myTasks={tasksToday.filter((x) => x.assignee_id === h.userId)} next={upNext} choreTitle={choreTitle} dayLabel={dayLabel} />
-      <TourOfferCard />
-      <WhatsNewCard />
+      <HomeWelcomeNotice />
       <AwayCard h={h} compact />
       <HouseNotices h={h} />
 
-      {/* headline numbers, each in its section's colour */}
-      <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile to="/chores" section="chores" className="col-span-2 lg:col-span-1" icon={<ListChecks className="h-3.5 w-3.5" />} label={t('dashboard.householdChores')} value={<><CountUp value={houseDone} /><span className="text-base font-normal text-subtle">/{weekAssignments.length}</span></>}>
-          <ProgressBar className="mt-3" tone="accent" label={t('dashboard.householdChores')} completion value={weekAssignments.length ? houseDone / weekAssignments.length : 0} />
-        </StatTile>
-        {!h.modules.finances && (
-          <>
-            <StatTile to="/chores" section="chores" icon={<ListChecks className="h-3.5 w-3.5" />} label={t('dashboard.myPending')} value={<CountUp value={mine.filter((a) => a.status === 'pending').length} />}>
-              <p className={cn('mt-1 text-xs', myOverdue > 0 ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-subtle')}>{t('dashboard.overdueCount', { count: myOverdue })}</p>
-            </StatTile>
-            <StatTile to="/calendar" section="calendar" icon={<CalendarDays className="h-3.5 w-3.5" />} label={t('dashboard.upcoming')} value={<CountUp value={upcoming.length} />}>
-              <p className="mt-1 text-xs text-subtle">{t('dashboard.next14days')}</p>
-            </StatTile>
-          </>
-        )}
-        {h.modules.finances && (
-          <StatTile to="/finances" section="finances" icon={<Receipt className="h-3.5 w-3.5" />} label={t('dashboard.monthSpending')} value={<span className="block truncate text-xl sm:text-2xl">{h.money(monthTotal)}</span>}>
-            <p className="tabular mt-1 truncate text-xs text-subtle">{t('dashboard.myShare', { amount: h.money(myMonthShare) })}</p>
-          </StatTile>
-        )}
-        {h.modules.finances && (
-          <StatTile
-            to="/finances"
-            section="finances"
-            icon={<Wallet className="h-3.5 w-3.5" />}
-            label={t('dashboard.myBalance')}
-            value={<span className={cn('block truncate text-xl sm:text-2xl', myBalance > 0 && 'text-emerald-600 dark:text-emerald-400', myBalance < 0 && 'text-rose-600 dark:text-rose-400')}>{h.money(Math.abs(myBalance))}</span>}
-          >
-            <p className="mt-1 text-xs text-subtle">{myBalance > 0 ? t('dashboard.owedToYou') : myBalance < 0 ? t('dashboard.youOwe') : t('dashboard.settled')}</p>
-          </StatTile>
-        )}
-        <StatTile to="/maintenance" section="maintenance" className="col-span-2 lg:col-span-1" icon={<Wrench className="h-3.5 w-3.5" />} label={t('dashboard.openIssues')} value={<CountUp value={openIssues.length} />}>
-          {h.modules.shopping ? (
-            <p className="mt-1 text-xs text-subtle">
-              <ShoppingBasket className="mr-1 inline h-3.5 w-3.5" aria-hidden />
-              {t('dashboard.pendingCount', { count: pendingShopping.length })} · {t('nav.shopping')}
-            </p>
-          ) : (
-            <p className="mt-1 text-xs text-subtle">
-              {openIssues.filter((r) => r.status === 'in_progress').length} {t('maintenance.statuses.in_progress').toLowerCase()}
-            </p>
-          )}
-        </StatTile>
-      </div>
-
+      {/* Action first: what is on my plate today and this week */}
       <MyTasksToday h={h} today={tasksToday} late={tasksLate} />
       <WeekCard h={h} />
 
-      <div className="grid gap-5 lg:grid-cols-3">
-        <Card className="lg:col-span-2" data-section="chores">
-          <CardHeader title={t('dashboard.myChores')} subtitle={t('dashboard.choresProgress', { done: myDone, total: mine.length })} icon={<ListChecks className="h-4.5 w-4.5" />} action={<ViewAll to="/chores" />} />
-          <CardBody>
-            {mine.length === 0 || myDone === mine.length ? (
-              <EmptyState compact icon={<Sparkles className="h-6 w-6" />} title={t('dashboard.allChoresDone')} />
-            ) : (
-              <ul className="stagger space-y-2">
-                {mine.map((a) => {
-                  const status = displayStatus(a, today);
-                  const done = a.status === 'done';
-                  const isToday = !done && a.due_date === today;
-                  return (
-                    <li
-                      key={a.id}
+      <Card data-section="chores">
+        <CardHeader title={t('dashboard.myChores')} subtitle={t('dashboard.choresProgress', { done: myDone, total: mine.length })} icon={<ListChecks className="h-4.5 w-4.5" />} action={<ViewAll to="/chores" />} />
+        <CardBody>
+          {mine.length === 0 || myDone === mine.length ? (
+            <EmptyState compact icon={<Sparkles className="h-6 w-6" />} title={t('dashboard.allChoresDone')} />
+          ) : (
+            <ul className="stagger space-y-2">
+              {mine.map((a) => {
+                const status = displayStatus(a, today);
+                const done = a.status === 'done';
+                const isToday = !done && a.due_date === today;
+                return (
+                  <li
+                    key={a.id}
+                    className={cn(
+                      'flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors duration-300',
+                      status === 'overdue' ? 'border-rose-200 bg-rose-50/60 dark:border-rose-500/30 dark:bg-rose-500/5' : isToday ? 'border-amber-200 bg-amber-50/60 dark:border-amber-500/30 dark:bg-amber-500/5' : 'border-line/80',
+                      done && 'bg-emerald-50/50 dark:bg-emerald-500/5',
+                    )}
+                  >
+                    <button
+                      type="button"
+                      aria-label={done ? t('chores.undoComplete') : t('chores.complete')}
+                      aria-pressed={done}
+                      onClick={() => void toggleAssignment(h, a, t)}
                       className={cn(
-                        'flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors duration-300',
-                        status === 'overdue' ? 'border-rose-200 bg-rose-50/60 dark:border-rose-500/30 dark:bg-rose-500/5' : isToday ? 'border-amber-200 bg-amber-50/60 dark:border-amber-500/30 dark:bg-amber-500/5' : 'border-line',
-                        done && 'bg-emerald-50/50 dark:bg-emerald-500/5',
+                        'touch-target grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 transition-all duration-200 active:scale-90',
+                        done ? 'animate-check border-emerald-500 bg-emerald-500 text-white' : 'border-line text-transparent hover:border-emerald-400 hover:text-emerald-400',
                       )}
                     >
-                      <button
-                        type="button"
-                        aria-label={done ? t('chores.undoComplete') : t('chores.complete')}
-                        aria-pressed={done}
-                        onClick={() => void toggleAssignment(h, a, t)}
-                        className={cn(
-                          'touch-target grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 transition-all duration-200 active:scale-90',
-                          done ? 'animate-check border-emerald-500 bg-emerald-500 text-white' : 'border-line text-transparent hover:border-emerald-400 hover:text-emerald-400',
-                        )}
-                      >
-                        <Check className="h-4 w-4" strokeWidth={3} />
-                      </button>
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium">
-                        <span className={cn('strike', done && 'text-muted')} data-done={done}>
-                          {choreTitle(a)}
+                      <Check className="h-4 w-4" strokeWidth={3} />
+                    </button>
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                      <span className={cn('strike', done && 'text-muted')} data-done={done}>
+                        {choreTitle(a)}
+                      </span>
+                    </span>
+                    {status === 'overdue' ? <Badge tone="danger">{t('chores.status.overdue')}</Badge> : isToday ? <Badge tone="warning">{t('common.today')}</Badge> : <span className="text-xs text-muted">{dayLabel(a.due_date)}</span>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </CardBody>
+      </Card>
+
+      {/* Household overview: calm summary without repeating the navigation */}
+      <section aria-labelledby="home-overview-title" className="space-y-4">
+        <h2 id="home-overview-title" className="px-1 text-xs font-semibold uppercase tracking-wider text-subtle">
+          {t('dashboard.homeOverview')}
+        </h2>
+        <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatTile to="/chores" section="chores" className="col-span-2 lg:col-span-1" icon={<ListChecks className="h-3.5 w-3.5" />} label={t('dashboard.householdChores')} value={<><CountUp value={houseDone} /><span className="text-base font-normal text-subtle">/{weekAssignments.length}</span></>}>
+            <ProgressBar className="mt-3" tone="accent" label={t('dashboard.householdChores')} completion value={weekAssignments.length ? houseDone / weekAssignments.length : 0} />
+          </StatTile>
+          {!h.modules.finances && (
+            <>
+              <StatTile to="/chores" section="chores" icon={<ListChecks className="h-3.5 w-3.5" />} label={t('dashboard.myPending')} value={<CountUp value={mine.filter((a) => a.status === 'pending').length} />}>
+                <p className={cn('mt-1 text-xs', myOverdue > 0 ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-subtle')}>{t('dashboard.overdueCount', { count: myOverdue })}</p>
+              </StatTile>
+              <StatTile to="/calendar" section="calendar" icon={<CalendarDays className="h-3.5 w-3.5" />} label={t('dashboard.upcoming')} value={<CountUp value={upcoming.length} />}>
+                <p className="mt-1 text-xs text-subtle">{t('dashboard.next14days')}</p>
+              </StatTile>
+            </>
+          )}
+          {h.modules.finances && (
+            <StatTile to="/finances" section="finances" icon={<Receipt className="h-3.5 w-3.5" />} label={t('dashboard.monthSpending')} value={<span className="block truncate text-xl sm:text-2xl">{h.money(monthTotal)}</span>}>
+              <p className="tabular mt-1 truncate text-xs text-subtle">{t('dashboard.myShare', { amount: h.money(myMonthShare) })}</p>
+            </StatTile>
+          )}
+          {h.modules.finances && (
+            <StatTile
+              to="/finances"
+              section="finances"
+              icon={<Wallet className="h-3.5 w-3.5" />}
+              label={t('dashboard.myBalance')}
+              value={<span className={cn('block truncate text-xl sm:text-2xl', myBalance > 0 && 'text-emerald-600 dark:text-emerald-400', myBalance < 0 && 'text-rose-600 dark:text-rose-400')}>{h.money(Math.abs(myBalance))}</span>}
+            >
+              <p className="mt-1 text-xs text-subtle">{myBalance > 0 ? t('dashboard.owedToYou') : myBalance < 0 ? t('dashboard.youOwe') : t('dashboard.settled')}</p>
+            </StatTile>
+          )}
+          <StatTile to="/maintenance" section="maintenance" className="col-span-2 lg:col-span-1" icon={<Wrench className="h-3.5 w-3.5" />} label={t('dashboard.openIssues')} value={<CountUp value={openIssues.length} />}>
+            {h.modules.shopping ? (
+              <p className="mt-1 text-xs text-subtle">
+                <ShoppingBasket className="mr-1 inline h-3.5 w-3.5" aria-hidden />
+                {t('dashboard.pendingCount', { count: pendingShopping.length })} · {t('nav.shopping')}
+              </p>
+            ) : (
+              <p className="mt-1 text-xs text-subtle">
+                {openIssues.filter((r) => r.status === 'in_progress').length} {t('maintenance.statuses.in_progress').toLowerCase()}
+              </p>
+            )}
+          </StatTile>
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Card data-section="calendar">
+            <CardHeader title={t('dashboard.upcoming')} icon={<CalendarDays className="h-4.5 w-4.5" />} action={<ViewAll to="/calendar" />} />
+            <CardBody>
+              {upcoming.length === 0 ? (
+                <p className="text-sm text-muted">{t('dashboard.noUpcoming')}</p>
+              ) : (
+                <ul className="stagger space-y-3">
+                  {upcoming.map(({ e, date }) => (
+                    <li key={`${e.id}@${date}`} className="flex items-center gap-3">
+                      <span className={cn('grid w-11 shrink-0 place-items-center rounded-xl py-1', date === today ? 'bg-(--accent) text-white dark:text-canvas' : 'bg-(--accent-soft) text-(--accent-ink)')}>
+                        <span className="text-2xs font-semibold uppercase">{formatDate(date, h.intl, { month: 'short' })}</span>
+                        <span className="tabular text-base font-semibold leading-none">{Number(date.slice(8))}</span>
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">{e.title}</span>
+                        <span className="text-xs text-muted">
+                          {dayLabel(date)} · {t(`calendar.kinds.${e.kind}`)}
+                          {h.modules.finances && e.amount ? ` · ${h.money(e.amount)}` : ''}
                         </span>
                       </span>
-                      {status === 'overdue' ? <Badge tone="danger">{t('chores.status.overdue')}</Badge> : isToday ? <Badge tone="warning">{t('common.today')}</Badge> : <span className="text-xs text-muted">{dayLabel(a.due_date)}</span>}
                     </li>
-                  );
-                })}
-              </ul>
-            )}
-          </CardBody>
-        </Card>
-
-        <Card>
-          <CardHeader title={t('dashboard.quickActions')} />
-          <CardBody className="grid grid-cols-2 gap-3">
-            {h.modules.finances ? (
-              <QuickAction to="/finances?new=1" section="finances" icon={<Receipt className="h-5 w-5" />} label={t('dashboard.addExpense')} />
-            ) : (
-              <QuickAction to="/chores?new=1" section="chores" icon={<ListChecks className="h-5 w-5" />} label={t('chores.newChore')} />
-            )}
-            {h.modules.shopping ? (
-              <QuickAction to="/shopping" section="shopping" icon={<Plus className="h-5 w-5" />} label={t('dashboard.addItem')} />
-            ) : (
-              <QuickAction to="/stats" section="stats" icon={<Activity className="h-5 w-5" />} label={t('nav.stats')} />
-            )}
-            <QuickAction to="/calendar" section="calendar" icon={<CalendarPlus className="h-5 w-5" />} label={t('dashboard.addEvent')} />
-            <QuickAction to="/maintenance" section="maintenance" icon={<Wrench className="h-5 w-5" />} label={t('dashboard.reportIssue')} />
-          </CardBody>
-        </Card>
-
-        <Card data-section="calendar">
-          <CardHeader title={t('dashboard.upcoming')} icon={<CalendarDays className="h-4.5 w-4.5" />} action={<ViewAll to="/calendar" />} />
-          <CardBody>
-            {upcoming.length === 0 ? (
-              <p className="text-sm text-muted">{t('dashboard.noUpcoming')}</p>
-            ) : (
-              <ul className="stagger space-y-3">
-                {upcoming.map(({ e, date }) => (
-                  <li key={`${e.id}@${date}`} className="flex items-center gap-3">
-                    <span className={cn('grid w-11 shrink-0 place-items-center rounded-xl py-1', date === today ? 'bg-(--accent) text-white dark:text-canvas' : 'bg-(--accent-soft) text-(--accent-ink)')}>
-                      <span className="text-2xs font-semibold uppercase">{formatDate(date, h.intl, { month: 'short' })}</span>
-                      <span className="tabular text-base font-semibold leading-none">{Number(date.slice(8))}</span>
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{e.title}</span>
-                      <span className="text-xs text-muted">
-                        {dayLabel(date)} · {t(`calendar.kinds.${e.kind}`)}
-                        {h.modules.finances && e.amount ? ` · ${h.money(e.amount)}` : ''}
-                      </span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardBody>
-        </Card>
-
-        {h.modules.shopping && (
-          <Card data-section="shopping">
-            <CardHeader title={t('dashboard.shoppingPending')} icon={<ShoppingBasket className="h-4.5 w-4.5" />} action={<ViewAll to="/shopping" />} />
-            <CardBody>
-              {pendingShopping.length === 0 ? (
-                <p className="text-sm text-muted">{t('shopping.empty')}</p>
-              ) : (
-                <ul className="space-y-2">
-                  {pendingShopping.slice(0, 6).map((i) => {
-                    const m = i.assigned_to ? h.memberById.get(i.assigned_to) : undefined;
-                    return (
-                      <li key={i.id} className="flex items-center gap-2 text-sm">
-                        <span className="h-1.5 w-1.5 rounded-full bg-(--accent)" aria-hidden />
-                        <span className="min-w-0 flex-1 truncate">{i.name}</span>
-                        {m && <Avatar name={m.profile.display_name} color={m.profile.avatar_color} size="xs" />}
-                      </li>
-                    );
-                  })}
-                  {pendingShopping.length > 6 && <li className="text-xs text-subtle">+{pendingShopping.length - 6}</li>}
+                  ))}
                 </ul>
               )}
             </CardBody>
           </Card>
-        )}
 
-        <Card data-section="maintenance">
-          <CardHeader title={t('dashboard.openIssues')} icon={<Wrench className="h-4.5 w-4.5" />} action={<ViewAll to="/maintenance" />} />
-          <CardBody>
-            {openIssues.length === 0 ? (
-              <p className="text-sm text-muted">{t('maintenance.empty')}</p>
-            ) : (
-              <ul className="space-y-2.5">
-                {openIssues.slice(0, 4).map((r) => (
-                  <li key={r.id} className="flex items-center gap-2 text-sm">
-                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-(--accent)" aria-hidden />
-                    <span className="min-w-0 flex-1 truncate">{r.title}</span>
-                    <Badge tone={STATUS_TONE[r.status]}>{t(`maintenance.statuses.${r.status}`)}</Badge>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardBody>
-        </Card>
+          {h.modules.shopping && (
+            <Card data-section="shopping">
+              <CardHeader title={t('dashboard.shoppingPending')} icon={<ShoppingBasket className="h-4.5 w-4.5" />} action={<ViewAll to="/shopping" />} />
+              <CardBody>
+                {pendingShopping.length === 0 ? (
+                  <p className="text-sm text-muted">{t('shopping.empty')}</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {pendingShopping.slice(0, 6).map((i) => {
+                      const m = i.assigned_to ? h.memberById.get(i.assigned_to) : undefined;
+                      return (
+                        <li key={i.id} className="flex items-center gap-2 text-sm">
+                          <span className="h-1.5 w-1.5 rounded-full bg-(--accent)" aria-hidden />
+                          <span className="min-w-0 flex-1 truncate">{i.name}</span>
+                          {m && <Avatar name={m.profile.display_name} color={m.profile.avatar_color} size="xs" />}
+                        </li>
+                      );
+                    })}
+                    {pendingShopping.length > 6 && <li className="text-xs text-subtle">+{pendingShopping.length - 6}</li>}
+                  </ul>
+                )}
+              </CardBody>
+            </Card>
+          )}
 
-        {/* a short feed keeps the home screen light; the full history lives in Statistics */}
-        <Card className="lg:col-span-3" data-section="stats">
-          <CardHeader title={t('dashboard.recentActivity')} icon={<Activity className="h-4.5 w-4.5" />} action={<ViewAll to="/stats" />} />
-          <CardBody>
-            <ActivityFeed h={h} items={h.snap.activity} limit={5} />
-          </CardBody>
-        </Card>
-      </div>
+          <Card data-section="maintenance">
+            <CardHeader title={t('dashboard.openIssues')} icon={<Wrench className="h-4.5 w-4.5" />} action={<ViewAll to="/maintenance" />} />
+            <CardBody>
+              {openIssues.length === 0 ? (
+                <p className="text-sm text-muted">{t('maintenance.empty')}</p>
+              ) : (
+                <ul className="space-y-2.5">
+                  {openIssues.slice(0, 4).map((r) => (
+                    <li key={r.id} className="flex items-center gap-2 text-sm">
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-(--accent)" aria-hidden />
+                      <span className="min-w-0 flex-1 truncate">{r.title}</span>
+                      <Badge tone={STATUS_TONE[r.status]}>{t(`maintenance.statuses.${r.status}`)}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardBody>
+          </Card>
+
+          <Card className="lg:col-span-3" data-section="stats">
+            <CardHeader title={t('dashboard.recentActivity')} icon={<Activity className="h-4.5 w-4.5" />} action={<ViewAll to="/stats" />} />
+            <CardBody>
+              <ActivityFeed h={h} items={h.snap.activity} limit={4} />
+            </CardBody>
+          </Card>
+        </div>
+      </section>
     </div>
   );
 }

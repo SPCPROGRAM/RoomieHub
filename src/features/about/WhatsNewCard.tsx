@@ -26,12 +26,10 @@ const saveSeen = (version: string) => {
   }
 };
 
-/** Home screen (v0.7): "RoomieHub se actualizó a la X", once per phone after an update. */
-export function WhatsNewCard() {
-  const { t, i18n } = useTranslation();
+export function useWhatsNew() {
+  const { i18n } = useTranslation();
   const { mode } = useAuth();
   const { offer } = useOnboarding();
-  const navigate = useNavigate();
   const [seen, setSeen] = useState(readSeen);
   const version = CURRENT_RELEASE.version;
   // the demo is a fresh trial every time; a brand-new person gets the quick guide instead
@@ -44,12 +42,20 @@ export function WhatsNewCard() {
     }
   }, [offer, seen, version]);
 
-  if (!show) return null;
   const dismiss = () => {
     saveSeen(version);
     setSeen(version);
   };
   const highlights = (i18n.language.startsWith('en') ? CURRENT_RELEASE.changes.en : CURRENT_RELEASE.changes.es).slice(0, 3);
+  return { show, version, dismiss, highlights };
+}
+
+type WhatsNewState = ReturnType<typeof useWhatsNew>;
+
+export function WhatsNewCardView({ state }: { state: WhatsNewState }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  if (!state.show) return null;
 
   return (
     <Card className="flex items-start gap-3 p-4" data-section="home" role="status">
@@ -57,9 +63,9 @@ export function WhatsNewCard() {
         <Sparkles className="h-5 w-5" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-md font-semibold">{t('whatsNewNotice.title', { version })}</p>
+        <p className="text-md font-semibold">{t('whatsNewNotice.title', { version: state.version })}</p>
         <ul className="mt-1 list-disc space-y-1 pl-4 text-sm text-muted">
-          {highlights.map((c) => (
+          {state.highlights.map((c) => (
             <li key={c} className="line-clamp-2">
               {c}
             </li>
@@ -69,16 +75,21 @@ export function WhatsNewCard() {
           size="sm"
           className="mt-3"
           onClick={() => {
-            dismiss();
+            state.dismiss();
             void navigate('/about#novedades');
           }}
         >
           {t('whatsNewNotice.open')}
         </Button>
       </div>
-      <Button variant="ghost" size="icon" className="-mr-1 -mt-1 h-9 w-9" onClick={dismiss} aria-label={t('whatsNewNotice.dismiss')}>
+      <Button variant="ghost" size="icon" className="-mr-1 -mt-1 h-9 w-9 touch:h-11 touch:w-11" onClick={state.dismiss} aria-label={t('whatsNewNotice.dismiss')}>
         <X className="h-4 w-4" />
       </Button>
     </Card>
   );
+}
+
+/** Home screen (v0.7): "RoomieHub se actualizó a la X", once per phone after an update. */
+export function WhatsNewCard() {
+  return <WhatsNewCardView state={useWhatsNew()} />;
 }

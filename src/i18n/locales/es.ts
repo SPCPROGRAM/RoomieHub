@@ -265,6 +265,7 @@ const es = {
     nextUp: 'Tu próxima tarea',
     ringLabel: '{{done}} de {{total}} tareas tuyas hechas esta semana',
     ringMine: 'tuyas',
+    homeOverview: 'Resumen del hogar',
   },
   turn: {
     details: 'Detalles del turno',
@@ -346,6 +347,7 @@ const es = {
     dueWeekday: 'Día límite',
     effort: 'Esfuerzo',
     effortHint: '1 = rápida, 5 = pesada. Se usa para medir la carga.',
+    moreOptions: 'Opciones avanzadas (opcional)',
     freq: {
       daily: 'Diaria',
       twice_weekly: 'Dos veces por semana',
@@ -791,6 +793,7 @@ const es = {
     title: 'Lista de mercado',
     subtitle: 'Lo que hace falta en casa, a la vista de todos.',
     newItem: 'Agregar producto',
+    addWithDetails: 'Con precio o detalles',
     editItem: 'Editar producto',
     name: 'Producto',
     namePlaceholder: 'Ej. Leche',

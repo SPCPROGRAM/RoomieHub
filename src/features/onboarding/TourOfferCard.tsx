@@ -21,7 +21,7 @@ export function TourOfferCard() {
           {t('tour.offer.start')}
         </Button>
       </div>
-      <Button variant="ghost" size="icon" className="-mr-1 -mt-1 h-9 w-9" onClick={dismiss} aria-label={t('tour.offer.dismiss')}>
+      <Button variant="ghost" size="icon" className="-mr-1 -mt-1 h-9 w-9 touch:h-11 touch:w-11" onClick={dismiss} aria-label={t('tour.offer.dismiss')}>
         <X className="h-4 w-4" />
       </Button>
     </Card>

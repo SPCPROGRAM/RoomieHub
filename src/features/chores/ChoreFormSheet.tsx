@@ -1,7 +1,7 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CalendarCheck, Repeat, Trash2 } from 'lucide-react';
+import { CalendarCheck, ChevronDown, Repeat, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { MemberChips } from '@/components/shared/MemberChips';
 import { Avatar } from '@/components/ui/Avatar';
@@ -53,9 +53,11 @@ export function ChoreFormSheet({
   const mode = values.rotationMode;
   const isOnce = frequency === 'once';
   const today = todayISO();
+  const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    setMoreOpen(Boolean(chore && (chore.category_id || chore.description || (chore.checklist && chore.checklist.length > 0) || chore.effort !== 1)));
     const once = chore ? chore.frequency === 'once' : initialKind === 'once';
     reset({
       title: chore?.title ?? '',
@@ -443,37 +445,50 @@ export function ChoreFormSheet({
           </div>
         )}
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t('common.category')}>
-            {(p) => (
-              <Select {...p} {...register('categoryId')}>
-                <option value="">{t('common.noCategory')}</option>
-                {h.categoriesOf('chore').map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <Field label={t('chores.effort')} hint={t('chores.effortHint')}>
-            {(p) => (
-              <Select {...p} {...register('effort')}>
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <option key={n} value={String(n)}>
-                    {n}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
+        <div className="border-t border-line/80 pt-3">
+          <button
+            type="button"
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((v) => !v)}
+            className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-2 py-2 text-sm font-medium text-muted hover:bg-sunken hover:text-ink"
+          >
+            <span>{t('chores.moreOptions')}</span>
+            <ChevronDown className={cn('h-4 w-4 shrink-0 transition-transform duration-200', moreOpen && 'rotate-180')} aria-hidden />
+          </button>
+          <div className={moreOpen ? 'space-y-4 pt-3' : 'hidden'}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label={t('common.category')}>
+                {(p) => (
+                  <Select {...p} {...register('categoryId')}>
+                    <option value="">{t('common.noCategory')}</option>
+                    {h.categoriesOf('chore').map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+              <Field label={t('chores.effort')} hint={t('chores.effortHint')}>
+                {(p) => (
+                  <Select {...p} {...register('effort')}>
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <option key={n} value={String(n)}>
+                        {n}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            </div>
+            <Field label={t('chores.description')} optional error={formState.errors.description?.message}>
+              {(p) => <Textarea {...p} rows={2} {...register('description')} />}
+            </Field>
+            <Field label={t('chores.checklist')} hint={t('chores.checklistHint')} optional>
+              {(p) => <Textarea {...p} rows={3} placeholder={t('chores.checklistPlaceholder')} {...register('checklist')} />}
+            </Field>
+          </div>
         </div>
-        <Field label={t('chores.description')} optional error={formState.errors.description?.message}>
-          {(p) => <Textarea {...p} rows={2} {...register('description')} />}
-        </Field>
-        <Field label={t('chores.checklist')} hint={t('chores.checklistHint')} optional>
-          {(p) => <Textarea {...p} rows={3} placeholder={t('chores.checklistPlaceholder')} {...register('checklist')} />}
-        </Field>
       </form>
     </Sheet>
   );

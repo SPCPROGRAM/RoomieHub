@@ -19,7 +19,7 @@ import { AdhocLayer } from '@/features/tasks/AdhocLayer';
 import { OnboardingProvider } from '@/features/onboarding/OnboardingProvider';
 import { DemoBanner, InstallButton, OfflineBanner } from './StatusBanners';
 
-function ApartmentSwitcher() {
+function ApartmentSwitcher({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation();
   const { apartments, apartmentId, selectApartment, snapshot } = useApartment();
   const navigate = useNavigate();
@@ -30,11 +30,15 @@ function ApartmentSwitcher() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex w-full items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2.5 text-left hover:bg-sunken"
+        className={
+          compact
+            ? 'flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded-xl px-2 text-left hover:bg-sunken'
+            : 'flex w-full items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2.5 text-left hover:bg-sunken'
+        }
         aria-label={`${current?.name ?? ''} · ${t('onboarding.switchApartment')}`}
       >
-        <Building2 className="h-4 w-4 shrink-0 text-brand-600 dark:text-brand-300" aria-hidden />
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">{current?.name}</span>
+        {!compact && <Building2 className="h-4 w-4 shrink-0 text-brand-600 dark:text-brand-300" aria-hidden />}
+        <span className={cn('min-w-0 truncate', compact ? 'text-md font-semibold tracking-tight' : 'flex-1 text-sm font-medium')}>{current?.name}</span>
         <ChevronsUpDown className="h-4 w-4 shrink-0 text-subtle" aria-hidden />
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title={t('onboarding.switchApartment')} size="sm">
@@ -134,13 +138,12 @@ function Sidebar() {
 
 function MobileTopBar() {
   const { profile } = useAuth();
-  const { snapshot } = useApartment();
   return (
-    <header className="safe-top sticky top-0 z-30 border-b border-line bg-canvas/85 backdrop-blur-md lg:hidden">
-      <div className="flex h-14 items-center gap-3 px-4">
-        <LogoMark className="h-8 w-8" />
-        <span className="min-w-0 flex-1 truncate text-md font-semibold tracking-tight">{snapshot?.apartment.name}</span>
-        <NavLink to="/settings" className="touch-target rounded-full">
+    <header className="safe-top sticky top-0 z-30 border-b border-line/80 bg-canvas/90 backdrop-blur-md lg:hidden">
+      <div className="flex h-14 items-center gap-2 px-4">
+        <LogoMark className="h-8 w-8 shrink-0" />
+        <ApartmentSwitcher compact />
+        <NavLink to="/settings" className="touch-target shrink-0 rounded-full">
           {profile && <Avatar name={profile.display_name} color={profile.avatar_color} size="sm" />}
           <span className="sr-only">{profile?.display_name ?? 'profile'}</span>
         </NavLink>
