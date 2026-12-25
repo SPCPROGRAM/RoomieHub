@@ -1,10 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { env } from '@/config/env';
 import type { Profile } from '@/domain/types';
-import { DemoRepository } from '@/services/demoRepository';
 import type { DataMode, Repository, SessionUser } from '@/services/repository';
 import { clearSnapshots } from '@/services/snapshotCache';
-import { SupabaseRepository } from '@/services/supabaseRepository';
+import { createLazyRepository, type DemoControls } from '@/services/lazyRepository';
 
 const MODE_KEY = 'rh.mode';
 
@@ -35,9 +34,13 @@ function initialMode(): DataMode {
   return env.supabaseConfigured ? 'supabase' : 'demo';
 }
 
+/** Only the implementation in use is downloaded (see lazyRepository). */
 function makeRepository(mode: DataMode): Repository {
-  return mode === 'supabase' ? new SupabaseRepository() : new DemoRepository();
+  return createLazyRepository(mode);
 }
+
+/** The demo controls of a demo repository, lazy or not. */
+const demoControls = (r: Repository) => r as unknown as DemoControls;
 
 export function AuthProvider({ children, repository }: { children: ReactNode; repository?: Repository }) {
   const [mode, setMode] = useState<DataMode>(() => repository?.mode ?? initialMode());
@@ -109,8 +112,9 @@ export function AuthProvider({ children, repository }: { children: ReactNode; re
 
   const enterDemo = useCallback(
     async (demoUserId: string) => {
-      const r = (mode === 'demo' ? repo : switchMode('demo')) as DemoRepository;
-      r.signInAs(demoUserId);
+      const r = mode === 'demo' ? repo : switchMode('demo');
+      // through the lazy proxy this is queued before getSession, so the order holds
+      await demoControls(r).signInAs(demoUserId);
       setUser(await r.getSession());
     },
     [mode, repo, switchMode, setUser],
@@ -124,7 +128,7 @@ export function AuthProvider({ children, repository }: { children: ReactNode; re
   }, [mode, repo, switchMode, setUser]);
 
   const resetDemo = useCallback(() => {
-    if (repo instanceof DemoRepository) repo.reset();
+    if (repo.mode === 'demo') void demoControls(repo).reset();
   }, [repo]);
 
   const signOut = useCallback(async () => {

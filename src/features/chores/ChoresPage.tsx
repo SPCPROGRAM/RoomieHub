@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { AlertTriangle, ChevronLeft, ChevronRight, ListChecks, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, CalendarCheck, Check, ChevronLeft, ChevronRight, ListChecks, Pause, Pencil, Play, Plus, Search, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { CategoryTag } from '@/components/shared/CategoryTag';
@@ -10,19 +10,27 @@ import { Button } from '@/components/ui/Button';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { Alert, EmptyState, ProgressBar } from '@/components/ui/Feedback';
+import { Input } from '@/components/ui/Field';
 import { Segmented } from '@/components/ui/Segmented';
-import { addDays, formatDate, formatDateTime, startOfWeek, todayISO } from '@/domain/dates';
+import { addDays, formatDate, startOfWeek, todayISO } from '@/domain/dates';
+import { matchesQuery } from '@/domain/history';
+import { commentCounts } from '@/domain/social';
 import { assigneeFor, choreMemberOrder, cycleIndex, detectRepetitions, occurrenceWeekdays, workloadByMember } from '@/domain/rotation';
-import { archiveChore, isLiveTurn } from './choreActions';
+import { archiveChore, turnsForWeek, visibleOneOff } from './choreActions';
 import type { Chore, ChoreAssignment } from '@/domain/types';
 import { useHousehold } from '@/hooks/useHousehold';
 import { AssignmentRow } from './AssignmentRow';
 import { AwayCard } from './AwayCard';
 import { ChoreFormSheet } from './ChoreFormSheet';
+import { HistoryPanel } from './HistoryPanel';
 import { RotationPanel } from './RotationPanel';
 import { SwapSheet } from './SwapSheet';
+import { TurnDetailSheet } from './TurnDetailSheet';
 
 type Tab = 'week' | 'catalog' | 'rotation' | 'history';
+
+/** The catalog search shows up once the list is long enough to need it. */
+const CATALOG_SEARCH_FROM = 5;
 
 export default function ChoresPage() {
   const { t } = useTranslation();
@@ -33,13 +41,26 @@ export default function ChoresPage() {
   const [week, setWeek] = useState(() => startOfWeek(todayISO()));
   const [editing, setEditing] = useState<Chore | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [formKind, setFormKind] = useState<'recurring' | 'once'>('recurring');
   const [swapSource, setSwapSource] = useState<ChoreAssignment | null>(null);
+  const [detail, setDetail] = useState<ChoreAssignment | null>(null);
+  const turnComments = useMemo(() => commentCounts(h.snap.comments, 'assignment'), [h.snap.comments]);
 
-  // /chores?new=1 (dashboard quick action, PWA shortcut) opens the "new chore" form
+  // /chores?new=1 (dashboard quick action) opens the "new chore" form;
+  // /chores?mine=1 (PWA shortcut "Mis tareas de hoy") shows only my turns of this week
   const [params, setParams] = useSearchParams();
   useEffect(() => {
-    if (params.get('new') === '1') {
+    if (params.get('mine') === '1') {
+      setTab('week');
+      setScope('mine');
+      setWeek(startOfWeek(todayISO()));
+      setParams({}, { replace: true });
+      return;
+    }
+    const kind = params.get('new');
+    if (kind === '1' || kind === 'once') {
       setEditing(null);
+      setFormKind(kind === 'once' ? 'once' : 'recurring');
       setFormOpen(true);
       setParams({}, { replace: true });
     }
@@ -47,14 +68,21 @@ export default function ChoresPage() {
 
   const choreById = useMemo(() => new Map(h.snap.chores.map((c) => [c.id, c])), [h.snap.chores]);
   const liveChores = h.snap.chores.filter((c) => c.archived_at === null);
+  const [catalogQuery, setCatalogQuery] = useState('');
+  const inCatalogSearch = (c: Chore) => matchesQuery(catalogQuery, [c.title, c.description]);
+  const allRecurring = liveChores.filter((c) => c.frequency !== 'once');
+  const recurring = allRecurring.filter(inCatalogSearch);
+  const allOneOffs = liveChores.filter((c) => c.frequency === 'once' && visibleOneOff(c, h.snap.assignments));
+  const oneOffs = allOneOffs.filter(inCatalogSearch).sort((a, b) => (a.due_on ?? '').localeCompare(b.due_on ?? ''));
+  const turnOfChore = new Map(h.snap.assignments.map((a) => [a.chore_id, a]));
   const weekRows = useMemo(
     () =>
-      h.snap.assignments
-        .filter((a) => a.week_start === week && isLiveTurn(a, choreById) && (scope === 'all' || a.assignee_id === h.userId))
+      turnsForWeek(h.snap.assignments, week, choreById)
+        .filter((a) => scope === 'all' || a.assignee_id === h.userId)
         .sort((a, b) => a.due_date.localeCompare(b.due_date) || (choreById.get(a.chore_id)?.title ?? '').localeCompare(choreById.get(b.chore_id)?.title ?? '')),
     [h.snap.assignments, week, scope, h.userId, choreById],
   );
-  const allWeekRows = h.snap.assignments.filter((a) => a.week_start === week && isLiveTurn(a, choreById));
+  const allWeekRows = turnsForWeek(h.snap.assignments, week, choreById);
   const workload = workloadByMember(allWeekRows, h.snap.chores, h.activeMembers.map((m) => m.user_id));
   const maxEffort = Math.max(1, ...[...workload.values()].map((w) => w.effort));
   const repetitions = detectRepetitions(h.snap.assignments, h.snap.rotation.repetition_threshold).filter((r) => {
@@ -65,8 +93,9 @@ export default function ChoresPage() {
   const currentWeek = startOfWeek(todayISO());
   const doneCount = allWeekRows.filter((a) => a.status === 'done').length;
 
-  const openForm = (chore: Chore | null) => {
+  const openForm = (chore: Chore | null, kind: 'recurring' | 'once' = 'recurring') => {
     setEditing(chore);
+    setFormKind(kind);
     setFormOpen(true);
   };
 
@@ -88,21 +117,20 @@ export default function ChoresPage() {
     return null;
   };
 
-  const history = h.snap.completions
-    .slice()
-    .sort((a, b) => b.completed_at.localeCompare(a.completed_at))
-    .slice(0, 100);
-  const assignmentById = new Map(h.snap.assignments.map((a) => [a.id, a]));
-
   return (
     <>
       <PageHeader
         title={t('chores.title')}
         subtitle={t('chores.subtitle')}
         actions={
-          <Button icon={<Plus className="h-4 w-4" />} onClick={() => openForm(null)} disabled={!h.canWrite}>
-            {t('chores.newChore')}
-          </Button>
+          <>
+            <Button variant="secondary" icon={<CalendarCheck className="h-4 w-4" />} onClick={() => openForm(null, 'once')} disabled={!h.canWrite}>
+              {t('chores.once.short')}
+            </Button>
+            <Button icon={<Plus className="h-4 w-4" />} onClick={() => openForm(null)} disabled={!h.canWrite}>
+              {t('chores.newChore')}
+            </Button>
+          </>
         }
       />
 
@@ -123,7 +151,7 @@ export default function ChoresPage() {
         className="mb-5"
         options={[
           { value: 'week', label: t('chores.thisWeek') },
-          { value: 'catalog', label: t('chores.catalog'), count: liveChores.length },
+          { value: 'catalog', label: t('chores.catalog'), count: allRecurring.length + allOneOffs.filter((c) => turnOfChore.get(c.id)?.status !== 'done').length },
           { value: 'rotation', label: t('chores.rotation') },
           { value: 'history', label: t('chores.history') },
         ]}
@@ -190,7 +218,7 @@ export default function ChoresPage() {
             ) : (
               <ul className="stagger space-y-2">
                 {weekRows.map((a) => (
-                  <AssignmentRow key={a.id} h={h} assignment={a} chore={choreById.get(a.chore_id)} onSwap={setSwapSource} onEdit={(c) => openForm(c)} />
+                  <AssignmentRow key={a.id} h={h} assignment={a} chore={choreById.get(a.chore_id)} onSwap={setSwapSource} onEdit={(c) => openForm(c)} onDetails={setDetail} comments={turnComments.get(a.id) ?? 0} />
                 ))}
               </ul>
             )}
@@ -209,7 +237,7 @@ export default function ChoresPage() {
                         {w.done}/{w.assigned} · {t('chores.points', { count: w.effort })}
                       </span>
                     </div>
-                    <ProgressBar tone="accent" value={w.effort / maxEffort} />
+                    <ProgressBar tone="accent" label={h.fullNameOf(m.user_id)} value={w.effort / maxEffort} />
                   </div>
                 );
               })}
@@ -218,14 +246,68 @@ export default function ChoresPage() {
         </div>
       )}
 
+      {tab === 'catalog' && allRecurring.length + allOneOffs.length > CATALOG_SEARCH_FROM && (
+        <div className="relative mb-4">
+          <Search className="pointer-events-none absolute inset-y-0 left-3 my-auto h-4 w-4 text-subtle" aria-hidden />
+          <Input type="search" value={catalogQuery} onChange={(e) => setCatalogQuery(e.target.value)} placeholder={t('chores.searchCatalog')} aria-label={t('chores.searchCatalog')} className="pl-9" />
+        </div>
+      )}
+
+      {tab === 'catalog' && oneOffs.length > 0 && (
+        <section className="mb-6">
+          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-muted">
+            <CalendarCheck className="h-4 w-4" aria-hidden />
+            {t('chores.once.section')}
+          </h2>
+          <ul className="stagger grid gap-3 md:grid-cols-2">
+            {oneOffs.map((c) => {
+              const turn = turnOfChore.get(c.id);
+              const done = turn?.status === 'done';
+              const late = !done && (c.due_on ?? '') < todayISO();
+              const who = turn?.assignee_id ?? c.fixed_assignee_id;
+              const m = who ? h.memberById.get(who) : undefined;
+              return (
+                <li key={c.id}>
+                  <Card className={done ? 'flex items-center gap-3 p-4 opacity-70' : 'lift flex items-center gap-3 p-4'}>
+                    {m && <Avatar name={m.profile.display_name} color={m.profile.avatar_color} size="sm" />}
+                    <div className="min-w-0 flex-1">
+                      <p className={done ? 'truncate font-semibold text-muted line-through' : 'truncate font-semibold'}>{c.title}</p>
+                      <p className="text-xs text-muted">
+                        {t('chores.once.forWhen', { name: h.nameOf(who), date: formatDate(c.due_on ?? todayISO(), h.intl, { weekday: 'short', day: 'numeric', month: 'short' }) })}
+                      </p>
+                    </div>
+                    {done ? (
+                      <Badge tone="success">
+                        <Check className="h-3 w-3" aria-hidden /> {t('chores.status.done')}
+                      </Badge>
+                    ) : late ? (
+                      <Badge tone="danger">{t('chores.status.overdue')}</Badge>
+                    ) : null}
+                    <Button variant="ghost" size="icon" className="h-8 w-8" disabled={!h.canWrite} onClick={() => openForm(c)} aria-label={t('common.edit')}>
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                  </Card>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
       {tab === 'catalog' &&
-        (liveChores.length === 0 ? (
-          <Card>
-            <EmptyState icon={<ListChecks className="h-6 w-6" />} title={t('chores.empty')} hint={t('chores.emptyHint')} />
-          </Card>
+        (recurring.length === 0 ? (
+          oneOffs.length === 0 && (
+            <Card>
+              {catalogQuery.trim() ? (
+                <EmptyState compact icon={<Search className="h-5 w-5" />} title={t('chores.noMatch')} />
+              ) : (
+                <EmptyState icon={<ListChecks className="h-6 w-6" />} title={t('chores.empty')} hint={t('chores.emptyHint')} />
+              )}
+            </Card>
+          )
         ) : (
           <ul className="stagger grid gap-3 md:grid-cols-2">
-            {liveChores.map((c) => {
+            {recurring.map((c) => {
               const next = nextAssignee(c);
               return (
                 <li key={c.id}>
@@ -271,39 +353,11 @@ export default function ChoresPage() {
 
       {tab === 'rotation' && <RotationPanel h={h} viewedWeek={week} />}
 
-      {tab === 'history' && (
-        <Card>
-          <CardBody>
-            {history.length === 0 ? (
-              <EmptyState compact icon={<ListChecks className="h-5 w-5" />} title={t('chores.noHistory')} />
-            ) : (
-              <ul className="divide-y divide-line">
-                {history.map((c) => {
-                  const a = assignmentById.get(c.assignment_id);
-                  const chore = a ? choreById.get(a.chore_id) : undefined;
-                  const m = h.memberById.get(c.completed_by);
-                  const late = a ? c.completed_at.slice(0, 10) > a.due_date : false;
-                  return (
-                    <li key={c.id} className="flex items-center gap-3 py-3">
-                      {m && <Avatar name={m.profile.display_name} color={m.profile.avatar_color} size="sm" />}
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium">{chore?.title ?? '—'}</p>
-                        <p className="text-xs text-muted">
-                          {t('chores.completedBy', { name: h.fullNameOf(c.completed_by) })} · {formatDateTime(c.completed_at, h.intl, { dateStyle: 'medium', timeStyle: 'short' })}
-                        </p>
-                      </div>
-                      {late && <Badge tone="warning">{t('chores.status.overdue')}</Badge>}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </CardBody>
-        </Card>
-      )}
+      {tab === 'history' && <HistoryPanel h={h} />}
 
-      <ChoreFormSheet h={h} open={formOpen} onClose={() => setFormOpen(false)} chore={editing} />
+      <ChoreFormSheet h={h} open={formOpen} onClose={() => setFormOpen(false)} chore={editing} initialKind={formKind} />
       <SwapSheet h={h} source={swapSource} onClose={() => setSwapSource(null)} />
+      <TurnDetailSheet h={h} assignment={detail} chore={detail ? choreById.get(detail.chore_id) : undefined} onClose={() => setDetail(null)} />
     </>
   );
 }

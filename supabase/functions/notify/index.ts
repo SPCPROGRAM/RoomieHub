@@ -2,19 +2,34 @@
 //   POST {"job":"daily"}                 — 07:00 Bogotá, called by pg_cron   (header x-cron-secret)
 //   POST {"job":"due"}                   — 20:00 Bogotá, called by pg_cron   (header x-cron-secret)
 //   POST {"job":"damage","report_id":…}  — on new damage report, DB trigger (header x-cron-secret)
+//   POST {"job":"nudge","nudge_id":…}   — a roomie reminds you of a turn, nudge_assignment() (x-cron-secret)
+//   POST {"job":"cover","assignment_ids":[…]} — you cover someone away, notify_cover() (x-cron-secret)
+//   POST {"job":"slot"}                  — every 5 min, tasks with an exact time (pg_cron, x-cron-secret)
+//   POST {"job":"weekly"}                — Sundays 18:00 Bogotá, "your week" summary (pg_cron, x-cron-secret)
 //   POST {"job":"test"}                  — from the app, signed-in user      (Authorization: Bearer <user JWT>)
 // Secrets (supabase secrets set): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT, CRON_SECRET.
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by the platform.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 import {
+  ADHOC_REMINDER_MIN,
   addDays,
+  buildAdhocNotice,
   buildDailyDigest,
+  buildCoverNotice,
   buildDamageNotice,
   buildDueReminder,
+  buildNudgeNotice,
+  buildWeeklySummaries,
+  mondayOf,
   dedupeKey,
   localDate,
+  planAdhocSlot,
+  SLOT_WINDOW_MIN,
   testMessage,
+  WEEKLY_FROM,
+  weeklyStarted,
+  type AdhocSlotTask,
   type Locale,
   type Message,
   type PendingItem,
@@ -37,7 +52,8 @@ const cors = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
-type ProfileRow = { id: string; locale: Locale; display_name: string; notify_daily: boolean; notify_due: boolean; notify_damage: boolean };
+type Flag = 'notify_daily' | 'notify_due' | 'notify_damage' | 'notify_nudge' | 'notify_cover' | 'notify_adhoc' | 'notify_weekly';
+type ProfileRow = { id: string; locale: Locale; display_name: string } & Partial<Record<Flag, boolean>>;
 
 /** Send one message to every device of a user; drop subscriptions the push service says are gone. */
 async function sendToUser(userId: string, message: Message): Promise<number> {
@@ -46,7 +62,11 @@ async function sendToUser(userId: string, message: Message): Promise<number> {
   let sent = 0;
   for (const s of subs ?? []) {
     try {
-      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(message), { TTL: 6 * 3600, urgency: 'normal' });
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(message), {
+        TTL: 6 * 3600,
+        // a task at an exact time should arrive on time even on a dozing phone
+        urgency: message.actions?.length ? 'high' : 'normal',
+      });
       sent++;
       await admin.from('push_subscriptions').update({ last_success_at: new Date().toISOString() }).eq('id', s.id);
     } catch (e) {
@@ -92,18 +112,18 @@ async function pendingItems(from: string, to: string): Promise<PendingItem[]> {
     .map((r) => ({ assignee_id: r.assignee_id, due_date: r.due_date, chore_title: r.chore.title }));
 }
 
-async function recipients(userIds: string[], flag: 'notify_daily' | 'notify_due' | 'notify_damage'): Promise<Recipient[]> {
+async function recipients(userIds: string[], flag: Flag): Promise<Recipient[]> {
   if (userIds.length === 0) return [];
-  const { data, error } = await admin.from('profiles').select('id, locale, notify_daily, notify_due, notify_damage').in('id', userIds);
+  const { data, error } = await admin.from('profiles').select('id, locale, ' + flag).in('id', userIds);
   if (error) throw error;
-  return ((data ?? []) as ProfileRow[]).filter((p) => p[flag] !== false).map((p) => ({ user_id: p.id, locale: p.locale === 'en' ? 'en' : 'es' }));
+  return ((data ?? []) as unknown as ProfileRow[]).filter((p) => p[flag] !== false).map((p) => ({ user_id: p.id, locale: p.locale === 'en' ? 'en' : 'es' }));
 }
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
-  let body: { job?: string; report_id?: string };
+  let body: { job?: string; report_id?: string; nudge_id?: string; assignment_ids?: string[] };
   try {
     body = await req.json();
   } catch {
@@ -145,6 +165,127 @@ Deno.serve(async (req) => {
       const people = (members ?? []).map((m: { user_id: string }) => m.user_id);
       const messages = buildDamageNotice(report, reporter?.display_name ?? 'RoomieHub', await recipients(people, 'notify_damage'));
       return json({ job: 'damage', users: await deliver(messages, () => dedupeKey('damage', report.id)) });
+    }
+
+    if (body.job === 'nudge' && body.nudge_id) {
+      const { data: nudge } = await admin
+        .from('chore_nudges')
+        .select('id, sent_by, sent_to, assignment:chore_assignments!inner(status, due_date, chore:chores!inner(title))')
+        .eq('id', body.nudge_id)
+        .maybeSingle();
+      if (!nudge) return json({ error: 'not_found' }, 404);
+      type NudgeRow = { id: string; sent_by: string | null; sent_to: string; assignment: { status: string; due_date: string; chore: { title: string } } };
+      const n = nudge as unknown as NudgeRow;
+      if (n.assignment.status !== 'pending') return json({ job: 'nudge', users: 0 });
+      const [recipient] = await recipients([n.sent_to], 'notify_nudge');
+      if (!recipient) return json({ job: 'nudge', users: 0 });
+      const { data: sender } = await admin.from('profiles').select('display_name').eq('id', n.sent_by ?? '').maybeSingle();
+      const message = buildNudgeNotice({ id: n.id, chore_title: n.assignment.chore.title, due_date: n.assignment.due_date }, sender?.display_name ?? 'RoomieHub', recipient, today);
+      return json({ job: 'nudge', users: await deliver(new Map([[n.sent_to, message]]), () => dedupeKey('nudge', n.id)) });
+    }
+
+    if (body.job === 'cover' && Array.isArray(body.assignment_ids) && body.assignment_ids.length) {
+      const { data: rows, error } = await admin
+        .from('chore_assignments')
+        .select('id, assignee_id, original_assignee_id, due_date, status, swapped_at, chore:chores!inner(title, archived_at)')
+        .in('id', body.assignment_ids.slice(0, 100));
+      if (error) throw error;
+      type CoverRow = { id: string; assignee_id: string; original_assignee_id: string; due_date: string; status: string; swapped_at: string | null; chore: { title: string; archived_at: string | null } };
+      const covers = ((rows ?? []) as unknown as CoverRow[]).filter(
+        (r) => r.status === 'pending' && r.swapped_at === null && r.assignee_id !== r.original_assignee_id && r.chore.archived_at === null && r.due_date >= today,
+      );
+      const people = [...new Set(covers.map((c) => c.assignee_id))];
+      const absentIds = [...new Set(covers.map((c) => c.original_assignee_id))];
+      const { data: absentProfiles } = absentIds.length ? await admin.from('profiles').select('id, display_name').in('id', absentIds) : { data: [] };
+      const nameOf = new Map(((absentProfiles ?? []) as { id: string; display_name: string }[]).map((p) => [p.id, p.display_name]));
+      let users = 0;
+      for (const r of await recipients(people, 'notify_cover')) {
+        // no device yet: nothing is marked as sent
+        const { count, error: countError } = await admin.from('push_subscriptions').select('id', { count: 'exact', head: true }).eq('user_id', r.user_id);
+        if (countError) throw countError;
+        if (!count) continue;
+        const mine = covers.filter((c) => c.assignee_id === r.user_id);
+        // each covered turn is announced once per person, however often the app asks
+        const { data: fresh, error: logError } = await admin
+          .from('notification_deliveries')
+          .upsert(mine.map((c) => ({ user_id: r.user_id, dedupe_key: dedupeKey('cover', c.id) })), { onConflict: 'user_id,dedupe_key', ignoreDuplicates: true })
+          .select('dedupe_key');
+        if (logError) throw logError;
+        const freshKeys = new Set((fresh ?? []).map((f: { dedupe_key: string }) => f.dedupe_key));
+        const message = buildCoverNotice(
+          mine.filter((c) => freshKeys.has(dedupeKey('cover', c.id))).map((c) => ({ chore_title: c.chore.title, due_date: c.due_date, absent_name: nameOf.get(c.original_assignee_id) ?? 'RoomieHub' })),
+          r,
+        );
+        if (message && (await sendToUser(r.user_id, message)) > 0) users++;
+      }
+      return json({ job: 'cover', users });
+    }
+
+    if (body.job === 'slot') {
+      const now = new Date();
+      const from = new Date(now.getTime() - (SLOT_WINDOW_MIN + ADHOC_REMINDER_MIN) * 60_000).toISOString();
+      const { data: rows, error } = await admin
+        .from('adhoc_tasks')
+        .select('id, title, assignee_id, created_by, scheduled_at, created_at, apartment_id, apartment:apartments!inner(timezone)')
+        .eq('status', 'planned')
+        .gt('scheduled_at', from)
+        .lte('scheduled_at', now.toISOString())
+        .limit(500);
+      if (error) throw error;
+      type SlotRow = Omit<AdhocSlotTask, 'member_ids'> & { apartment_id: string; apartment: { timezone: string | null } };
+      const list = (rows ?? []) as unknown as SlotRow[];
+      const aptIds = [...new Set(list.map((r) => r.apartment_id))];
+      const { data: members, error: membersError } = aptIds.length
+        ? await admin.from('apartment_members').select('apartment_id, user_id').in('apartment_id', aptIds).is('left_at', null)
+        : { data: [], error: null };
+      if (membersError) throw membersError;
+      const membersOf = (apt: string) => ((members ?? []) as { apartment_id: string; user_id: string }[]).filter((m) => m.apartment_id === apt).map((m) => m.user_id);
+      const tzOf = new Map(list.map((r) => [r.id, r.apartment.timezone ?? 'America/Bogota']));
+      const tasks: AdhocSlotTask[] = list.map((r) => ({ ...r, member_ids: membersOf(r.apartment_id) }));
+      let users = 0;
+      for (const send of planAdhocSlot(tasks, now)) {
+        for (const r of await recipients(send.user_ids, 'notify_adhoc')) {
+          const message = buildAdhocNotice(send, r, tzOf.get(send.task.id));
+          users += await deliver(new Map([[r.user_id, message]]), () => send.key);
+        }
+      }
+      return json({ job: 'slot', users });
+    }
+
+    if (body.job === 'weekly') {
+      if (!weeklyStarted(today)) return json({ job: 'weekly', users: 0, from: WEEKLY_FROM });
+      const week = mondayOf(today);
+      const { data: rows, error } = await admin
+        .from('chore_assignments')
+        .select('id, apartment_id, assignee_id, status, chore:chores!inner(archived_at)')
+        .eq('week_start', week)
+        .in('status', ['pending', 'done'])
+        .limit(5000);
+      if (error) throw error;
+      type WeekRow = { id: string; apartment_id: string; assignee_id: string; status: string; chore: { archived_at: string | null } };
+      const list = ((rows ?? []) as unknown as WeekRow[]).filter((r) => r.chore.archived_at === null);
+      const ids = list.map((r) => r.id);
+      const { data: done, error: doneError } = ids.length
+        ? await admin.from('chore_completions').select('assignment_id, completed_by').in('assignment_id', ids)
+        : { data: [], error: null };
+      if (doneError) throw doneError;
+      const doneBy = new Map(((done ?? []) as { assignment_id: string; completed_by: string }[]).map((c) => [c.assignment_id, c.completed_by]));
+      const aptIds = [...new Set(list.map((r) => r.apartment_id))];
+      const { data: members, error: membersError } = aptIds.length
+        ? await admin.from('apartment_members').select('apartment_id, user_id').in('apartment_id', aptIds).is('left_at', null)
+        : { data: [], error: null };
+      if (membersError) throw membersError;
+      const memberRows = (members ?? []) as { apartment_id: string; user_id: string }[];
+      const people = [...new Set(memberRows.map((m) => m.user_id))];
+      const { data: profiles } = people.length ? await admin.from('profiles').select('id, display_name').in('id', people) : { data: [] };
+      const names = new Map(((profiles ?? []) as { id: string; display_name: string }[]).map((p) => [p.id, p.display_name]));
+      const messages = buildWeeklySummaries(
+        list.map((r) => ({ apartment_id: r.apartment_id, assignee_id: r.assignee_id, status: r.status, completed_by: doneBy.get(r.id) ?? null })),
+        memberRows,
+        await recipients(people, 'notify_weekly'),
+        names,
+      );
+      return json({ job: 'weekly', users: await deliver(messages, () => dedupeKey('weekly', week)) });
     }
 
     return json({ error: 'unknown_job' }, 400);

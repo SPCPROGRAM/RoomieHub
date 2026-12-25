@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plane, X } from 'lucide-react';
+import { HeartHandshake, Plane, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -10,7 +10,7 @@ import type { MemberAbsence } from '@/domain/types';
 import type { Household } from '@/hooks/useHousehold';
 import { cn } from '@/lib/cn';
 import { AbsenceSheet } from './AbsenceSheet';
-import { applyAbsences } from './choreActions';
+import { applyAbsences, pendingCompensation, settleCompensation } from './choreActions';
 
 /**
  * Who is away from home (now or soon) and the way to say "I'm away".
@@ -22,10 +22,27 @@ export function AwayCard({ h, compact = false }: { h: Household; compact?: boole
   const [open, setOpen] = useState(false);
   const today = todayISO();
   const list = activeAbsences(h.snap.absences, today).filter((a) => h.activeMembers.some((m) => m.user_id === a.user_id));
-  if (compact && list.length === 0) return null;
+  const comp = pendingCompensation(h, today);
+  const [settling, setSettling] = useState<'give' | 'skip' | null>(null);
+  if (compact && list.length === 0 && !comp) return null;
+
+  const settle = async (giveBack: boolean) => {
+    if (!comp) return;
+    setSettling(giveBack ? 'give' : 'skip');
+    let moved = 0;
+    await h.run(
+      async (repo) => {
+        moved = await settleCompensation(repo, h, comp.absence, giveBack);
+      },
+      { success: () => (giveBack ? t('away.compensation.done', { count: moved }) : t('away.compensation.skipped')) },
+    );
+    setSettling(null);
+  };
+  const helpers = comp ? comp.plan.coveredBy.map((c) => h.fullNameOf(c.userId).replace(/\s*\(.*\)$/, '')) : [];
+  const coveredCount = comp ? comp.plan.coveredBy.reduce((s, c) => s + c.count, 0) : 0;
 
   const day = (d: string) => formatDate(d, h.intl, { day: 'numeric', month: 'short' });
-  const canRemove = (a: MemberAbsence) => a.user_id === h.userId || h.isOwner;
+  const canRemove = (a: MemberAbsence) => a.user_id === h.userId || h.isAdmin;
   const remove = async (a: MemberAbsence) => {
     if (!(await confirm({ title: t('away.remove'), message: `${h.fullNameOf(a.user_id)} · ${day(a.starts_on)} – ${day(a.ends_on)}` }))) return;
     await h.run(
@@ -48,9 +65,35 @@ export function AwayCard({ h, compact = false }: { h: Household; compact?: boole
           {list.length === 0 && <p className="text-xs text-sky-900/70 dark:text-sky-200/70">{t('away.nobodyAway')}</p>}
         </div>
         <Button size="sm" variant="secondary" className="border-sky-200 dark:border-sky-500/30" disabled={!h.canWrite} onClick={() => setOpen(true)}>
-          {h.isOwner ? t('away.markAway') : t('away.imAway')}
+          {h.isAdmin ? t('away.markAway') : t('away.imAway')}
         </Button>
       </div>
+
+      {comp && (
+        <div className="mt-3 rounded-xl bg-white/90 p-3 ring-1 ring-sky-100 dark:bg-white/5 dark:ring-sky-500/15">
+          <div className="flex items-start gap-3">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300" aria-hidden>
+              <HeartHandshake className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold">{t('away.compensation.title', { names: new Intl.ListFormat(h.intl, { type: 'conjunction' }).format(helpers), count: coveredCount })}</p>
+              <p className="mt-0.5 text-xs text-muted">
+                {comp.plan.changes.length > 0 ? t('away.compensation.hint', { count: comp.plan.changes.length }) : t('away.compensation.nothingYet')}
+              </p>
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap justify-end gap-2">
+            <Button size="sm" variant="ghost" loading={settling === 'skip'} disabled={!h.canWrite || settling !== null} onClick={() => void settle(false)}>
+              {t('away.compensation.no')}
+            </Button>
+            {comp.plan.changes.length > 0 && (
+              <Button size="sm" loading={settling === 'give'} disabled={!h.canWrite || settling !== null} onClick={() => void settle(true)}>
+                {t('away.compensation.yes', { count: comp.plan.changes.length })}
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
 
       {list.length > 0 && (
         <ul className="stagger mt-3 space-y-2">

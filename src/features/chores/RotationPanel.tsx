@@ -97,6 +97,51 @@ export function RotationPanel({ h, viewedWeek }: { h: Household; viewedWeek: str
             onChange={(v) => void h.run((repo) => repo.updateRotation(h.snap.apartment.id, { auto_generate: v }))}
             label={t('chores.autoGenerate')}
           />
+          <Toggle
+            checked={rotation.compensate_absences === true}
+            disabled={!h.canWrite || !h.isOwner}
+            onChange={(v) => void h.run((repo) => repo.updateRotation(h.snap.apartment.id, { compensate_absences: v }))}
+            label={t('away.compensation.setting')}
+            description={h.isOwner ? t('away.compensation.settingHint') : t('away.compensation.settingOwnerOnly')}
+          />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t('fairness.window')} hint={h.isOwner ? undefined : t('away.compensation.settingOwnerOnly')}>
+              {(p) => (
+                <Select
+                  {...p}
+                  value={String(rotation.fairness_weeks === 8 ? 8 : 4)}
+                  disabled={!h.canWrite || !h.isOwner}
+                  onChange={(e) => void h.run((repo) => repo.updateRotation(h.snap.apartment.id, { fairness_weeks: Number(e.target.value) }))}
+                >
+                  <option value="4">{t('fairness.weeksOption', { count: 4 })}</option>
+                  <option value="8">{t('fairness.weeksOption', { count: 8 })}</option>
+                </Select>
+              )}
+            </Field>
+            <Field label={t('fairness.threshold')}>
+              {(p) => (
+                <Select
+                  {...p}
+                  value={String(Number(rotation.fairness_threshold ?? 0.25))}
+                  disabled={!h.canWrite || !h.isOwner}
+                  onChange={(e) => void h.run((repo) => repo.updateRotation(h.snap.apartment.id, { fairness_threshold: Number(e.target.value) }))}
+                >
+                  {[0.1, 0.25, 0.5].map((v) => (
+                    <option key={v} value={String(v)}>
+                      ±{Math.round(v * 100)} %
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          </div>
+          <Toggle
+            checked={rotation.streaks_enabled === true}
+            disabled={!h.canWrite || !h.isOwner}
+            onChange={(v) => void h.run((repo) => repo.updateRotation(h.snap.apartment.id, { streaks_enabled: v }))}
+            label={t('streaks.setting')}
+            description={t('streaks.settingHint')}
+          />
           <Field label={t('chores.threshold')}>
             {(p) => (
               <Select

@@ -2,20 +2,23 @@
 
 **Tu gente. Un hogar. Todo organizado.**
 
-RoomieHub es una aplicación web progresiva (PWA) para administrar un apartamento compartido (de 2 a 20 roomies): turnos de tareas con rotación semanal automática, gastos divididos en partes iguales con saldos y liquidaciones, calendario, lista de mercado, reportes de daños con fotos, estadísticas e historial de actividad. Está pensada primero para Android (se instala desde Chrome), y funciona también en escritorio y otros navegadores. Interfaz en español e inglés, moneda predeterminada COP.
+RoomieHub es una aplicación web progresiva (PWA) para administrar un apartamento compartido (de 2 a 20 roomies): turnos de tareas con rotación justa, tareas con hora exacta, calendario, reportes de daños con fotos, estadísticas e historial de actividad. **Finanzas** (gastos divididos, saldos y pagos) y **Mercado** (lista compartida) son módulos opcionales que el propietario o un administrador enciende por apartamento. Está pensada primero para Android (se instala desde Chrome), y funciona también en escritorio y otros navegadores. Interfaz en español e inglés, moneda predeterminada COP.
 
 ## Funcionalidades
 
 | Módulo | Qué incluye |
 |---|---|
-| Inicio (dashboard) | Mis tareas de la semana, progreso del hogar, gastos del mes y mi parte, mi saldo, próximos eventos (14 días), compras pendientes, incidencias abiertas, actividad reciente, accesos rápidos |
-| Tareas | Crear/editar/pausar/eliminar tareas, categorías, frecuencia (diaria, 2×semana, semanal, quincenal, cada 4 semanas), día límite, esfuerzo 1–5, rotación semanal automática y justa, orden de rotación editable, generar semana, reiniciar rotación, intercambio de turnos, omitir turno, detección de repeticiones, carga por integrante, historial |
-| Finanzas | Gastos con pagador, categoría, fecha y participantes; división exacta en enteros con reparto de residuos; saldos por integrante; pagos sugeridos para quedar a paz y salvo; registro de pagos entre roomies (separados de los gastos); filtro por mes |
-| Calendario | Vista mensual y semanal, eventos/pagos/recordatorios/mantenimiento, recurrencia semanal o mensual, eventos privados, tareas del hogar en el calendario, avisos en el dispositivo mientras la app está abierta |
-| Mercado | Productos con cantidad, unidad, categoría, responsable y precio estimado; agregado rápido; marcar comprado; historial; volver a comprar |
-| Estadísticas | Gastos por mes, por categoría, participación individual (pagó vs. le correspondía), cumplimiento de tareas, actividad histórica. Solo con datos reales |
-| Daños | Reportes con descripción, ubicación, prioridad, estado, responsable, hasta 6 fotos (comprimidas, sin EXIF), gastos de reparación vinculados, historial de cambios |
-| Ajustes | Perfil y color, tema claro/oscuro/sistema, idioma, apartamento, integrantes (quitar, transferir administración), invitaciones por código o enlace, categorías, cambio de contraseña, salir o eliminar el apartamento |
+| Inicio (dashboard) | Saludo, anillo de progreso de mi semana, mis tareas de hoy y la próxima, favores («te debe 1 turno»), avisos del tablero, tarjeta «Tu semana» (domingo y lunes), aviso «RoomieHub se actualizó», accesos rápidos y, si están activos, gastos, saldo y compras |
+| Tareas | Crear/editar/pausar/eliminar, frecuencia (diaria, 2×semana, semanal, quincenal, cada 4 semanas, días específicos, una vez), modos de rotación (cada vez, cada semana, persona fija), participantes, esfuerzo 1–5, pasos (hasta 12), foto de evidencia, comentarios y reacciones, intercambio, ofrecer/tomar turno, fuera de casa, recordar a un roomie, reparto justo de la carga, historial con buscador, rango de fechas y exportación CSV/PDF, buscador del catálogo |
+| Tareas con hora exacta (0.7) | «Marcar tarea»: qué, cuándo (ahora, en 30 min, hoy 6 p. m.…) y quién; aviso push a esa hora y recordatorio; al marcarla hecha cierra el turno de la semana que cubre; funciona sin conexión |
+| Finanzas (opcional) | Gastos divididos en partes iguales, por montos, por porcentajes o por partes (enteros, reparto de residuos); gastos recurrentes; saldos y pagos sugeridos; pagos que confirma quien recibe; foto del recibo; presupuesto por categoría; exportar el mes a CSV/PDF |
+| Calendario | Vista mensual y semanal, eventos/pagos/recordatorios/mantenimiento, recurrencia, eventos privados, turnos y tareas con hora |
+| Mercado (opcional) | Alta rápida por texto o voz («leche x2, arroz»), sugerencias, unidades y categorías, responsable y dueño del artículo, modo tienda, historial y «volver a comprar», compra → gasto sin contar doble, plantillas de lista |
+| Tablero | Clave del WiFi, reglas de la casa, contactos útiles y avisos con fecha |
+| Estadísticas | Cumplimiento de tareas, carga por persona, actividad y (con Finanzas) gastos por mes y categoría. Gráficas aptas para daltonismo con vista en tabla |
+| Daños | Reportes con descripción, ubicación, prioridad, estado, responsable, hasta 6 fotos (comprimidas, sin EXIF), gastos de reparación vinculados, comentarios, historial |
+| Ajustes | Perfil y color, tema, idioma, vibración, notificaciones por dispositivo, apartamento, integrantes y administradores, invitaciones, categorías, **Módulos** (Finanzas y Mercado), ayuda con guía rápida y preguntas frecuentes |
+| App | Instalable en Android con atajos («Marcar tarea», «Mis tareas de hoy», «Reportar daño»), abre al instante con la última copia, marca turnos/tareas/compras sin conexión, cambios de los demás en tiempo real, guía de bienvenida, Novedades |
 
 ## Tecnologías
 
@@ -48,10 +51,12 @@ npm run dev                    # http://localhost:5173
 | `npm run test:db` | Solo las pruebas de migraciones, RLS y RPC sobre PostgreSQL (PGlite) |
 | `npm run test:e2e` | Playwright en Android (Pixel 7) y escritorio, contra el build de producción. La primera vez: `npx playwright install chromium` |
 | `npm run icons` | Regenera los iconos PWA desde `public/favicon.svg` |
+| `npm run db:bundle` | Regenera `supabase/setup_all.sql` a partir de todas las migraciones (una prueba falla si queda desactualizado) |
+| `npm run size` | Mide la primera carga de JavaScript (límite 175 KB gzip; corre en CI) |
 
 ## Variables de entorno
 
-Ver [.env.example](.env.example). Solo claves públicas: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_APP_URL`, `VITE_ENABLE_DEMO`. **Nunca** pongas la `service_role` key en el cliente.
+Ver [.env.example](.env.example). Solo claves públicas: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_APP_URL`, `VITE_ENABLE_DEMO`, `VITE_VAPID_PUBLIC_KEY`. **Nunca** pongas la `service_role` key en el cliente.
 
 ## Documentación
 
@@ -61,6 +66,9 @@ Ver [.env.example](.env.example). Solo claves públicas: `VITE_SUPABASE_URL`, `V
 - [Despliegue en Vercel](docs/DEPLOYMENT.md)
 - [Instalación en Android](docs/ANDROID.md)
 - [Guía para incorporar a los roomies](docs/ROOMIES.md)
+- [Notificaciones push](docs/NOTIFICATIONS.md)
+- [Sistema de diseño](docs/DESIGN.md) y [mediciones de calidad](docs/QUALITY.md)
+- [Mantenimiento](docs/MAINTENANCE.md) y [hoja de ruta](docs/ROADMAP.md)
 
 ## Estructura
 
@@ -74,7 +82,8 @@ src/
   features/      una carpeta por módulo (páginas y formularios)
   i18n/          es.ts / en.ts (con tipado que obliga a tener las mismas claves)
   router/        rutas y guardas
-supabase/migrations/   esquema, funciones, RLS, storage y realtime
+supabase/migrations/   esquema, funciones, RLS, storage y realtime (setup_all.sql = todas juntas)
+supabase/functions/    Edge Function `notify` (avisos push)
 tests/           unit/, components/, db/ (migraciones sobre PGlite)
 e2e/             Playwright
 docs/            documentación

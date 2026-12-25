@@ -1,7 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
-import { features } from '@/config/features';
+import { describe, expect, it, vi } from 'vitest';
+
+// Runs with both money modules OFF regardless of src/config/features.ts (see modules.test for ON).
+vi.mock('@/config/features', () => ({ features: { finances: false, shopping: false } }));
 import { renderApp } from '../helpers/renderApp';
 
 describe('routing and guards', () => {
@@ -14,7 +16,7 @@ describe('routing and guards', () => {
   it('shows the dashboard for a signed-in roomie', async () => {
     await renderApp('/');
     // first render loads the lazy dashboard chunk: allow more time when the machine is busy
-    expect(await screen.findByRole('heading', { name: /Hola, Valentina/ }, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /(Buenos días|Buenas tardes|Buenas noches), Valentina/ }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByText('Mis tareas de la semana')).toBeInTheDocument();
     expect(screen.getAllByText(/Modo demostración/).length).toBeGreaterThan(0);
   });
@@ -22,9 +24,7 @@ describe('routing and guards', () => {
   it.each(
     [
       ['/chores', 'Tareas y obligaciones'],
-      ...(features.finances ? [['/finances', 'Finanzas']] : []),
       ['/calendar', 'Calendario'],
-      ...(features.shopping ? [['/shopping', 'Lista de mercado']] : []),
       ['/stats', 'Estadísticas'],
       ['/maintenance', 'Reportes de daños'],
       ['/settings', 'Ajustes'],
@@ -35,9 +35,9 @@ describe('routing and guards', () => {
     expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument();
   });
 
-  it.skipIf(features.finances && features.shopping)('hides the money modules: no menu entry and their URLs go home', async () => {
+  it('hides the money modules: no menu entry and their URLs go home', async () => {
     const { router } = await renderApp('/finances');
-    expect(await screen.findByRole('heading', { name: /Hola, Valentina/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /(Buenos días|Buenas tardes|Buenas noches), Valentina/ })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/');
     for (const nav of screen.getAllByRole('navigation', { name: 'Navegación principal' })) {
       expect(within(nav).queryByRole('link', { name: 'Finanzas' })).toBeNull();
@@ -54,7 +54,7 @@ describe('routing and guards', () => {
   it('navigates with the main navigation', async () => {
     const user = userEvent.setup();
     const { router } = await renderApp('/');
-    await screen.findByRole('heading', { name: /Hola, Valentina/ });
+    await screen.findByRole('heading', { name: /(Buenos días|Buenas tardes|Buenas noches), Valentina/ });
     const navs = screen.getAllByRole('navigation', { name: 'Navegación principal' });
     await user.click(within(navs[0]!).getByRole('link', { name: 'Calendario' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Calendario' })).toBeInTheDocument();

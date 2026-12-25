@@ -12,13 +12,71 @@ export interface Release {
 }
 
 export const CREDITS = {
-  author: 'Skain_Dev',
-  realName: 'Sebastian Prieto',
+  author: 'SPC Labs (Sebastián Prieto)',
   github: 'https://github.com/SPCPROGRAM',
-  coDeveloper: 'Claude (Anthropic)',
 };
 
 export const CHANGELOG: Release[] = [
+  {
+    version: '0.7.0',
+    date: '2026-12-31',
+    channel: 'beta',
+    changes: {
+      es: [
+        'Ahora puedes marcar una tarea con hora exacta: con el botón «Marcar tarea» dices qué, cuándo y quién («Trapear hoy a las 6:00 p. m.»). Te llega un aviso a esa hora y, si cubre un turno de la semana, al marcarla hecha ese turno queda cerrado.',
+        'Guía rápida de bienvenida la primera vez que entras. La puedes repetir en Ajustes → Ayuda, donde también hay preguntas frecuentes.',
+        'Finanzas y Mercado ahora son opcionales: el propietario o un administrador los enciende o apaga en Ajustes → Módulos. Apagarlos no borra nada.',
+        'Finanzas: divide un gasto por montos, por porcentajes o por partes; gastos que se repiten solos (arriendo, internet); los pagos los confirma quien recibe; foto del recibo, presupuesto por categoría y exportar el mes a CSV o PDF.',
+        'Mercado: agrega varias cosas en una línea o dictándolas («leche x2, arroz»), sugerencias de lo que compras seguido, modo «estoy en la tienda», convertir la compra en un gasto dividido y plantillas de listas.',
+        'Turnos más justos: ves quién te debe un turno, un reparto que equilibra la carga y un resumen de tu semana el domingo.',
+        'Hogares grandes: varios administradores, ofrecer o tomar un turno, pasos por tarea, foto al completarla y comentarios con reacciones.',
+        'Funciona sin conexión: abre al instante con lo último que viste y puedes marcar turnos, tareas y la lista del mercado; se envía solo al volver la señal. Los cambios de los demás aparecen al momento.',
+        'Historial de tareas con buscador y rango de fechas, para exportarlo a CSV o PDF. El catálogo de tareas también tiene buscador.',
+        'En Android, mantén presionado el ícono para ir directo a «Marcar tarea», «Mis tareas de hoy» o «Reportar daño».',
+        'Al crear un apartamento puedes empezar con las tareas típicas: Cocina, Baños y Basura.',
+        'Más bonita y nítida: letra nueva, botones más fáciles de tocar en el celular, pantallas vacías ilustradas, gráficas con colores aptos para daltonismo y vista en tabla, barra del celular del color del tema e interruptor de vibración en Ajustes.',
+      ],
+      en: [
+        'You can now mark a task for an exact time: with the “Mark task” button you say what, when and who (“Mop today at 6:00 p.m.”). You get a notification at that time and, if it covers a turn of the week, marking it done closes that turn.',
+        'A quick welcome guide the first time you come in. You can replay it in Settings → Help, which also has short FAQs.',
+        'Finances and Groceries are now optional: the owner or an admin turns them on or off in Settings → Modules. Turning them off deletes nothing.',
+        'Finances: split an expense by amounts, percentages or shares; expenses that repeat on their own (rent, internet); payments are confirmed by whoever receives them; receipt photo, budget per category and export the month to CSV or PDF.',
+        'Groceries: add several things in one line or by voice (“milk x2, rice”), suggestions of what you buy often, “I’m at the store” mode, turn a purchase into a split expense, and list templates.',
+        'Fairer turns: see who owes you a turn, a split that balances the load, and a summary of your week on Sunday.',
+        'Big households: several admins, offer or take a turn, steps per chore, a photo when you complete it, and comments with reactions.',
+        'Works offline: it opens instantly with the last thing you saw, and you can mark turns, tasks and the grocery list; it is sent by itself when you are back online. Other people’s changes show up right away.',
+        'Chore history with search and a date range, to export to CSV or PDF. The chore catalog has a search box too.',
+        'On Android, long-press the icon to go straight to “Mark task”, “My tasks today” or “Report damage”.',
+        'When you create an apartment you can start with the typical chores: Kitchen, Bathrooms and Trash.',
+        'Nicer and sharper: a new font, buttons that are easier to tap on phones, illustrated empty screens, colour-blind friendly charts with a table view, the phone’s status bar in the theme colour, and a vibration switch in Settings.',
+      ],
+    },
+  },
+  {
+    version: '0.6.0',
+    date: '2026-12-25',
+    channel: 'beta',
+    changes: {
+      es: [
+        'Recordar a un roomie: en el menú ⋮ de un turno pendiente de otra persona, «Recordarle» le manda una notificación. Una vez por turno al día, para que no se vuelva cansón.',
+        'Si alguien está fuera de casa, a quien le toca cubrirlo le llega una notificación con los turnos que asume.',
+        'Tareas puntuales: encargos de una sola vez («comprar bombillo», «llamar al plomero») con responsable y fecha. Salen en la semana, en el inicio y en el calendario, y no se repiten.',
+        'Tablero del hogar: la clave del WiFi para copiar con un toque, las reglas de la casa, contactos útiles y avisos con fecha. Los avisos vigentes también salen en el inicio.',
+        'Compensar al volver (opcional): si el administrador lo activa en Rotación, quien estuvo fuera puede devolver los turnos que le cubrieron.',
+        'En el celular, desliza un turno a la derecha para marcarlo hecho o a la izquierda para ver sus opciones.',
+        'El inicio te saluda según la hora del día.',
+      ],
+      en: [
+        'Remind a roomie: in the ⋮ menu of someone else’s pending turn, “Remind” sends them a notification. Once per turn a day, so it never gets annoying.',
+        'When someone is away, whoever covers for them gets a notification with the turns they take over.',
+        'One-off tasks: errands that happen once (“buy a light bulb”, “call the plumber”) with a person and a date. They show up in the week, on the home screen and in the calendar, and don’t repeat.',
+        'House board: the WiFi password to copy with one tap, house rules, useful contacts and notices with an end date. Current notices also show on the home screen.',
+        'Make up for covered turns (optional): if the admin turns it on in Rotation, whoever was away can give back the turns others covered.',
+        'On phones, swipe a turn right to mark it done, or left to see its options.',
+        'The home screen greets you according to the time of day.',
+      ],
+    },
+  },
   {
     version: '0.5.0',
     date: '2026-12-19',

@@ -3,13 +3,14 @@
  * It reproduces the server rules (equal split, completion sync, activity log, invitations)
  * so the whole app can be explored without a Supabase project. Nothing here is sent anywhere.
  */
-import { startOfWeek, todayISO } from '@/domain/dates';
-import { splitEqually } from '@/domain/money';
-import type { ActivityLog, Apartment, Category, Invitation, Member, MemberAbsence, PaletteColor, Snapshot, UUID } from '@/domain/types';
+import { addDays, dateInZone, DEFAULT_TIMEZONE, startOfWeek, todayISO } from '@/domain/dates';
+import { occurrenceOn, splitWeighted, type SplitEntry } from '@/domain/money';
+import type { ActivityLog, AdhocTask, Apartment, Category, SplitMode, Comment, CommentEntity, HouseNote, Invitation, Member, MemberAbsence, PaletteColor, ReactionEmoji, Snapshot, UUID } from '@/domain/types';
+import { REACTION_EMOJIS } from '@/domain/types';
 import { newId, newInviteCode } from '@/lib/id';
 import { createDemoDB, DEMO_USERS, type DemoDB } from './demoSeed';
 import { AppError } from './errors';
-import type { Repository, SessionUser } from './repository';
+import type { RecurringInput, Repository, SessionUser } from './repository';
 
 const DB_KEY = 'rh.demo.db';
 /** Colour order for newcomers (matches the assign_member_color trigger). */
@@ -75,6 +76,17 @@ export class DemoRepository implements Repository {
     if (!this.db.members.some((m) => m.apartment_id === apartmentId && m.user_id === me && m.left_at === null)) {
       throw new AppError('forbidden');
     }
+  }
+
+  /** Like the server: money and shopping only accept changes while the module is on (v0.7). */
+  private requireModule(apartmentId: UUID, module: 'finances' | 'shopping') {
+    const apt = this.find(this.db.apartments, apartmentId);
+    if ((module === 'finances' ? apt.finances_enabled : apt.shopping_enabled) !== true) throw new AppError('module_off');
+  }
+
+  /** Owner or admin (v0.7), like public.is_admin. */
+  private isAdmin(apartmentId: UUID, userId: UUID = this.uid()) {
+    return this.db.members.some((m) => m.apartment_id === apartmentId && m.user_id === userId && m.left_at === null && (m.role === 'owner' || m.role === 'admin'));
   }
 
   private log(apartmentId: UUID, entity_type: string, entity_id: UUID | null, action: string, summary: string | null, changes: ActivityLog['changes'] = null) {
@@ -333,6 +345,26 @@ export class DemoRepository implements Repository {
     this.commit();
   }
 
+  async setApartmentModules(apartmentId: UUID, patch: { finances?: boolean; shopping?: boolean }) {
+    this.requireMember(apartmentId);
+    if (!this.isAdmin(apartmentId)) throw new AppError('forbidden');
+    const apt = this.find(this.db.apartments, apartmentId);
+    if (patch.finances !== undefined) apt.finances_enabled = patch.finances;
+    if (patch.shopping !== undefined) apt.shopping_enabled = patch.shopping;
+    apt.updated_at = nowIso();
+    this.commit();
+  }
+
+  async setMemberRole(apartmentId: UUID, userId: UUID, role: 'admin' | 'member') {
+    const me = this.uid();
+    if (!this.db.members.some((m) => m.apartment_id === apartmentId && m.user_id === me && m.role === 'owner' && m.left_at === null)) throw new AppError('forbidden');
+    if (role !== 'admin' && role !== 'member') throw new AppError('invalid');
+    const target = this.db.members.find((m) => m.apartment_id === apartmentId && m.user_id === userId && m.left_at === null);
+    if (!target || target.role === 'owner') throw new AppError('not_found');
+    target.role = role;
+    this.commit();
+  }
+
   async loadSnapshot(apartmentId: UUID): Promise<Snapshot> {
     this.requireMember(apartmentId);
     const me = this.uid();
@@ -360,14 +392,30 @@ export class DemoRepository implements Repository {
       shopping: of(this.db.shopping).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
       reports: of(this.db.reports).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
       absences: of(this.db.absences ?? []).sort((a, b) => a.starts_on.localeCompare(b.starts_on)),
+      nudges: of(this.db.nudges ?? []),
+      adhoc: of(this.db.adhoc ?? []).sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at)),
+      recurring: of(this.db.recurring ?? []).sort((a, b) => a.next_on.localeCompare(b.next_on)),
+      shoppingTemplates: of(this.db.shoppingTemplates ?? []).sort((a, b) => a.name.localeCompare(b.name)),
+      comments: of(this.db.comments ?? []).sort((a, b) => a.created_at.localeCompare(b.created_at)),
+      reactions: of(this.db.reactions ?? []),
+      notes: of(this.db.notes ?? []).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.created_at.localeCompare(a.created_at)),
       activity: of(this.db.activity).sort((a, b) => b.id - a.id).slice(0, 300),
       fetchedAt: now,
     };
   }
 
-  subscribe(_apartmentId: UUID, onChange: () => void) {
-    this.dataListeners.add(onChange);
-    return () => this.dataListeners.delete(onChange);
+  /** Local and instant: the demo always reloads everything (same result as reloading parts). */
+  async loadParts(apartmentId: UUID, _tables: readonly string[] = []): Promise<Partial<Snapshot>> {
+    return this.loadSnapshot(apartmentId);
+  }
+
+  subscribe(_apartmentId: UUID, onChange: (table?: string) => void) {
+    // no table: every local change reloads everything (instant here)
+    const listener = () => onChange();
+    this.dataListeners.add(listener);
+    return () => {
+      this.dataListeners.delete(listener);
+    };
   }
 
   // ---------------------------------------------------------------- categories
@@ -398,6 +446,7 @@ export class DemoRepository implements Repository {
   // ---------------------------------------------------------------- chores
   async createChore(apartmentId: UUID, input: Parameters<Repository['createChore']>[1]) {
     this.requireMember(apartmentId);
+    if ((input.checklist?.length ?? 0) > 12) throw new AppError('invalid');
     const ts = nowIso();
     const chore = {
       id: newId(),
@@ -423,6 +472,7 @@ export class DemoRepository implements Repository {
   async updateChore(id: UUID, patch: Parameters<Repository['updateChore']>[1]) {
     const c = this.find(this.db.chores, id);
     this.requireMember(c.apartment_id);
+    if ((patch.checklist?.length ?? 0) > 12) throw new AppError('invalid');
     const changes = this.diff(c, patch);
     Object.assign(c, patch, { updated_at: nowIso() });
     if (changes) this.log(c.apartment_id, 'chore', id, 'updated', c.title, changes);
@@ -513,24 +563,39 @@ export class DemoRepository implements Repository {
     [a.assignee_id, b.assignee_id] = [b.assignee_id, a.assignee_id];
     a.swapped_at = ts;
     b.swapped_at = ts;
+    a.offered_at = null;
+    b.offered_at = null;
     this.commit();
   }
 
   // ---------------------------------------------------------------- finances
-  private writeShares(expenseId: UUID, apartmentId: UUID, amount: number, participants: UUID[]) {
+  /** Same rules and rounding as public.split_weighted (v0.7). */
+  private split(amount: number, mode: SplitMode, participants: UUID[], weights: number[] | null | undefined) {
+    const entries: SplitEntry[] = participants.map((userId, i) => ({ userId, weight: weights?.[i] ?? 0 }));
+    if (mode !== 'equal' && weights?.length !== participants.length) throw new AppError('invalid_split');
+    try {
+      return splitWeighted(amount, mode, entries);
+    } catch (e) {
+      throw new AppError(e instanceof RangeError ? e.message : 'invalid_split');
+    }
+  }
+
+  private writeShares(expenseId: UUID, apartmentId: UUID, amount: number, participants: UUID[], mode: SplitMode = 'equal', weights: number[] | null = null) {
     const active = new Set(this.db.members.filter((m) => m.apartment_id === apartmentId).map((m) => m.user_id));
     if (participants.some((p) => !active.has(p))) throw new AppError('reference');
+    const parts = this.split(amount, mode, participants, weights);
     this.db.shares = this.db.shares.filter((s) => s.expense_id !== expenseId);
-    for (const s of splitEqually(amount, participants)) this.db.shares.push({ expense_id: expenseId, apartment_id: apartmentId, user_id: s.userId, amount: s.amount });
+    for (const s of parts) this.db.shares.push({ expense_id: expenseId, apartment_id: apartmentId, user_id: s.userId, amount: s.amount, weight: s.weight });
   }
 
   async createExpense(apartmentId: UUID, input: Parameters<Repository['createExpense']>[1]) {
     this.requireMember(apartmentId);
+    this.requireModule(apartmentId, 'finances');
     if (input.participants.length === 0) throw new AppError('participants_required');
     const ts = nowIso();
-    const { participants, ...fields } = input;
-    const e = { id: newId(), apartment_id: apartmentId, ...fields, split_mode: 'equal' as const, created_by: this.uid(), created_at: ts, updated_at: ts };
-    this.writeShares(e.id, apartmentId, e.amount, participants);
+    const { participants, weights, split_mode = 'equal', receipt_path = null, ...fields } = input;
+    const e = { id: newId(), apartment_id: apartmentId, ...fields, split_mode, receipt_path, created_by: this.uid(), created_at: ts, updated_at: ts };
+    this.writeShares(e.id, apartmentId, e.amount, participants, split_mode, weights ?? null);
     this.db.expenses.push(e);
     this.log(apartmentId, 'expense', e.id, 'created', e.description);
     this.commit();
@@ -540,11 +605,12 @@ export class DemoRepository implements Repository {
   async updateExpense(id: UUID, input: Parameters<Repository['updateExpense']>[1]) {
     const e = this.find(this.db.expenses, id);
     this.requireMember(e.apartment_id);
+    this.requireModule(e.apartment_id, 'finances');
     if (input.participants.length === 0) throw new AppError('participants_required');
-    const { participants, ...fields } = input;
+    const { participants, weights, split_mode = 'equal', receipt_path = null, ...fields } = input;
     const changes = this.diff(e, fields);
-    this.writeShares(id, e.apartment_id, input.amount, participants);
-    Object.assign(e, fields, { updated_at: nowIso() });
+    this.writeShares(id, e.apartment_id, input.amount, participants, split_mode, weights ?? null);
+    Object.assign(e, fields, { split_mode, receipt_path, updated_at: nowIso() });
     if (changes) this.log(e.apartment_id, 'expense', id, 'updated', e.description, changes);
     this.commit();
   }
@@ -552,16 +618,23 @@ export class DemoRepository implements Repository {
   async deleteExpense(id: UUID) {
     const e = this.find(this.db.expenses, id);
     this.requireMember(e.apartment_id);
+    this.requireModule(e.apartment_id, 'finances');
     this.db.expenses = this.db.expenses.filter((x) => x.id !== id);
     this.db.shares = this.db.shares.filter((s) => s.expense_id !== id);
+    // the purchases it came from can become an expense again (FK on delete set null)
+    for (const it of this.db.shopping) if (it.expense_id === id) it.expense_id = null;
     this.log(e.apartment_id, 'expense', id, 'deleted', e.description);
     this.commit();
   }
 
   async createSettlement(apartmentId: UUID, input: Parameters<Repository['createSettlement']>[1]) {
     this.requireMember(apartmentId);
+    this.requireModule(apartmentId, 'finances');
     if (input.from_user === input.to_user) throw new AppError('constraint');
-    const s = { id: newId(), apartment_id: apartmentId, ...input, created_by: this.uid(), created_at: nowIso() };
+    // v0.7: the receiver noting it is confirmed; anyone else waits for the receiver
+    const confirmed = this.uid() === input.to_user;
+    const ts = nowIso();
+    const s = { id: newId(), apartment_id: apartmentId, ...input, created_by: this.uid(), created_at: ts, status: confirmed ? ('confirmed' as const) : ('pending' as const), responded_at: confirmed ? ts : null };
     this.db.settlements.push(s);
     this.log(apartmentId, 'settlement', s.id, 'created', String(s.amount));
     this.commit();
@@ -570,11 +643,93 @@ export class DemoRepository implements Repository {
   async deleteSettlement(id: UUID) {
     const s = this.find(this.db.settlements, id);
     this.requireMember(s.apartment_id);
+    this.requireModule(s.apartment_id, 'finances');
     if (s.created_by !== this.uid()) throw new AppError('forbidden');
     this.db.settlements = this.db.settlements.filter((x) => x.id !== id);
     this.log(s.apartment_id, 'settlement', id, 'deleted', String(s.amount));
     this.commit();
   }
+  async respondSettlement(id: UUID, accept: boolean) {
+    const s = this.find(this.db.settlements, id);
+    this.requireMember(s.apartment_id);
+    if (s.to_user !== this.uid()) throw new AppError('forbidden');
+    this.requireModule(s.apartment_id, 'finances');
+    if ((s.status ?? 'confirmed') !== 'pending') throw new AppError('not_pending');
+    Object.assign(s, { status: accept ? 'confirmed' : 'rejected', responded_at: nowIso() });
+    this.commit();
+  }
+
+  // ---------------------------------------------------------------- recurring expenses (v0.7)
+  private checkRecurring(apartmentId: UUID, r: RecurringInput) {
+    const active = new Set(this.db.members.filter((m) => m.apartment_id === apartmentId).map((m) => m.user_id));
+    if (!active.has(r.paid_by) || r.participants.some((p) => !active.has(p))) throw new AppError('reference');
+    if ((r.split_mode === 'equal') !== (r.weights === null)) throw new AppError('invalid_split');
+    this.split(r.amount, r.split_mode, r.participants, r.weights);
+  }
+
+  async createRecurring(apartmentId: UUID, input: RecurringInput) {
+    this.requireMember(apartmentId);
+    this.requireModule(apartmentId, 'finances');
+    this.checkRecurring(apartmentId, input);
+    const today = todayISO();
+    if (input.anchor_on < addDays(today, -31)) throw new AppError('invalid_start');
+    const ts = nowIso();
+    (this.db.recurring ??= []).push({ id: newId(), apartment_id: apartmentId, ...input, cycles: 0, next_on: input.anchor_on, paused: false, created_by: this.uid(), created_at: ts, updated_at: ts });
+    this.commit();
+  }
+
+  async updateRecurring(id: UUID, patch: Partial<RecurringInput> & { paused?: boolean }) {
+    const r = this.find(this.db.recurring ?? [], id);
+    this.requireMember(r.apartment_id);
+    this.requireModule(r.apartment_id, 'finances');
+    const next = { ...r, ...patch };
+    this.checkRecurring(r.apartment_id, next);
+    if (next.anchor_on !== r.anchor_on || next.frequency !== r.frequency) {
+      if (next.anchor_on < todayISO()) throw new AppError('invalid_start');
+      Object.assign(next, { cycles: 0, next_on: next.anchor_on });
+    }
+    Object.assign(r, next, { updated_at: nowIso() });
+    this.commit();
+  }
+
+  async deleteRecurring(id: UUID) {
+    const r = this.find(this.db.recurring ?? [], id);
+    this.requireMember(r.apartment_id);
+    this.requireModule(r.apartment_id, 'finances');
+    this.db.recurring = (this.db.recurring ?? []).filter((x) => x.id !== id);
+    this.commit();
+  }
+
+  /** Like public.generate_recurring_expenses: due dates in the apartment's zone, once each, pause if someone left. */
+  async generateRecurring(apartmentId: UUID) {
+    this.requireMember(apartmentId);
+    const apt = this.find(this.db.apartments, apartmentId);
+    if (apt.finances_enabled !== true) return 0;
+    const today = dateInZone(new Date(), apt.timezone);
+    const active = new Set(this.db.members.filter((m) => m.apartment_id === apartmentId && m.left_at === null).map((m) => m.user_id));
+    let created = 0;
+    for (const r of (this.db.recurring ?? []).filter((x) => x.apartment_id === apartmentId && !x.paused && x.next_on <= today)) {
+      for (let guard = 0; r.next_on <= today && guard < 24; guard++) {
+        if (!active.has(r.paid_by) || r.participants.some((p) => !active.has(p))) {
+          r.paused = true;
+          break;
+        }
+        if (!this.db.expenses.some((e) => e.recurring_id === r.id && e.occurrence_on === r.next_on)) {
+          const ts = nowIso();
+          const e = { id: newId(), apartment_id: apartmentId, description: r.description, amount: r.amount, category_id: r.category_id, paid_by: r.paid_by, spent_on: r.next_on, split_mode: r.split_mode, notes: null, maintenance_report_id: null, receipt_path: null, recurring_id: r.id, occurrence_on: r.next_on, created_by: this.uid(), created_at: ts, updated_at: ts };
+          this.writeShares(e.id, apartmentId, e.amount, r.participants, r.split_mode, r.weights);
+          this.db.expenses.push(e);
+          this.log(apartmentId, 'expense', e.id, 'created', e.description);
+          created++;
+        }
+        r.cycles += 1;
+        r.next_on = occurrenceOn(r.anchor_on, r.frequency, r.cycles);
+      }
+    }
+    this.commit();
+    return created;
+  }
+
 
   // ---------------------------------------------------------------- calendar
   async createEvent(apartmentId: UUID, input: Parameters<Repository['createEvent']>[1]) {
@@ -602,6 +757,7 @@ export class DemoRepository implements Repository {
   // ---------------------------------------------------------------- shopping
   async createShoppingItem(apartmentId: UUID, input: Parameters<Repository['createShoppingItem']>[1]) {
     this.requireMember(apartmentId);
+    this.requireModule(apartmentId, 'shopping');
     const it = {
       id: newId(),
       apartment_id: apartmentId,
@@ -619,6 +775,7 @@ export class DemoRepository implements Repository {
   async updateShoppingItem(id: UUID, input: Parameters<Repository['updateShoppingItem']>[1]) {
     const it = this.find(this.db.shopping, id);
     this.requireMember(it.apartment_id);
+    this.requireModule(it.apartment_id, 'shopping');
     const changes = this.diff(it, input);
     Object.assign(it, input);
     if (changes) this.log(it.apartment_id, 'shopping_item', id, 'updated', it.name, changes);
@@ -627,6 +784,7 @@ export class DemoRepository implements Repository {
   async setPurchased(item: { id: UUID }, purchased: boolean, userId: UUID) {
     const it = this.find(this.db.shopping, item.id);
     this.requireMember(it.apartment_id);
+    this.requireModule(it.apartment_id, 'shopping');
     const before = it.status;
     Object.assign(
       it,
@@ -640,8 +798,59 @@ export class DemoRepository implements Repository {
   async deleteShoppingItem(id: UUID) {
     const it = this.find(this.db.shopping, id);
     this.requireMember(it.apartment_id);
+    this.requireModule(it.apartment_id, 'shopping');
     this.db.shopping = this.db.shopping.filter((x) => x.id !== id);
     this.log(it.apartment_id, 'shopping_item', id, 'deleted', it.name);
+    this.commit();
+  }
+
+  async createShoppingItems(apartmentId: UUID, inputs: Parameters<Repository['createShoppingItems']>[1]) {
+    for (const input of inputs) await this.createShoppingItem(apartmentId, input);
+  }
+  async shoppingToExpense(apartmentId: UUID, input: Parameters<Repository['shoppingToExpense']>[1]) {
+    this.requireMember(apartmentId);
+    this.requireModule(apartmentId, 'shopping');
+    this.requireModule(apartmentId, 'finances');
+    const ids = [...new Set(input.items)];
+    if (ids.length === 0 || ids.length > 200) throw new AppError('invalid_items');
+    const items = this.db.shopping.filter((i) => i.apartment_id === apartmentId && ids.includes(i.id) && i.status === 'purchased' && !i.expense_id);
+    if (items.length !== ids.length) throw new AppError('already_converted');
+    const tz = this.db.apartments.find((a) => a.id === apartmentId)?.timezone ?? DEFAULT_TIMEZONE;
+    const id = await this.createExpense(apartmentId, {
+      description: input.description,
+      amount: input.amount,
+      paid_by: input.paid_by,
+      spent_on: dateInZone(new Date(), tz),
+      category_id: input.category_id,
+      notes: null,
+      maintenance_report_id: null,
+      participants: input.participants,
+    });
+    for (const it of items) it.expense_id = id;
+    this.commit();
+    return id;
+  }
+  async createShoppingTemplate(apartmentId: UUID, input: Parameters<Repository['createShoppingTemplate']>[1]) {
+    this.requireMember(apartmentId);
+    this.requireModule(apartmentId, 'shopping');
+    if (!input.name.trim() || input.items.length > 100) throw new AppError('constraint');
+    const ts = nowIso();
+    (this.db.shoppingTemplates ??= []).push({ id: newId(), apartment_id: apartmentId, name: input.name.trim(), items: input.items, created_by: this.uid(), created_at: ts, updated_at: ts });
+    this.commit();
+  }
+  async updateShoppingTemplate(id: UUID, patch: Parameters<Repository['updateShoppingTemplate']>[1]) {
+    const tpl = this.find(this.db.shoppingTemplates ?? [], id);
+    this.requireMember(tpl.apartment_id);
+    this.requireModule(tpl.apartment_id, 'shopping');
+    if ((patch.name !== undefined && !patch.name.trim()) || (patch.items && patch.items.length > 100)) throw new AppError('constraint');
+    Object.assign(tpl, patch, { updated_at: nowIso() });
+    this.commit();
+  }
+  async deleteShoppingTemplate(id: UUID) {
+    const tpl = this.find(this.db.shoppingTemplates ?? [], id);
+    this.requireMember(tpl.apartment_id);
+    this.requireModule(tpl.apartment_id, 'shopping');
+    this.db.shoppingTemplates = (this.db.shoppingTemplates ?? []).filter((x) => x.id !== id);
     this.commit();
   }
 
@@ -696,11 +905,243 @@ export class DemoRepository implements Repository {
     this.commit();
   }
 
+  async settleAbsence(id: UUID, changes: { id: UUID; assignee_id: UUID }[]) {
+    const absence = this.find(this.db.absences ?? [], id);
+    this.requireMember(absence.apartment_id);
+    const now = nowIso();
+    for (const c of changes) {
+      const a = this.find(this.db.assignments, c.id);
+      if (a.status === 'pending') Object.assign(a, { assignee_id: c.assignee_id, swapped_at: now, offered_at: null });
+    }
+    absence.settled_at = now;
+    this.commit();
+  }
+
+  /** The demo has no push: the reminder is recorded (one per turn and day) but nothing is sent. */
+  async nudgeAssignment(assignmentId: UUID) {
+    const a = this.find(this.db.assignments, assignmentId);
+    this.requireMember(a.apartment_id);
+    const me = this.uid();
+    if (a.status !== 'pending') throw new AppError('not_pending');
+    if (a.assignee_id === me) throw new AppError('own_turn');
+    const today = todayISO();
+    const nudges = (this.db.nudges ??= []);
+    if (nudges.some((n) => n.assignment_id === a.id && n.sent_on === today)) return 'already' as const;
+    nudges.push({ id: newId(), apartment_id: a.apartment_id, assignment_id: a.id, sent_by: me, sent_to: a.assignee_id, sent_on: today, created_at: nowIso() });
+    this.commit();
+    return 'sent' as const;
+  }
+
+  async offerAssignment(assignmentId: UUID, offer: boolean) {
+    const a = this.find(this.db.assignments, assignmentId);
+    this.requireMember(a.apartment_id);
+    const me = this.uid();
+    if (a.status !== 'pending') throw new AppError('not_pending');
+    if (a.assignee_id !== me) throw new AppError('forbidden');
+    if (offer) Object.assign(a, { offered_at: nowIso(), offered_by: me });
+    else Object.assign(a, { offered_at: null, offered_by: null });
+    this.commit();
+  }
+
+  async takeAssignment(assignmentId: UUID) {
+    const a = this.find(this.db.assignments, assignmentId);
+    this.requireMember(a.apartment_id);
+    const me = this.uid();
+    if (a.status !== 'pending' || !a.offered_at) throw new AppError('not_pending');
+    if (a.assignee_id === me) throw new AppError('own_turn');
+    // offered_by stays: whoever offered it owes the favor
+    Object.assign(a, { assignee_id: me, swapped_at: nowIso(), offered_at: null });
+    this.commit();
+  }
+
+  async setChecklistItem(assignmentId: UUID, index: number, done: boolean) {
+    const a = this.find(this.db.assignments, assignmentId);
+    this.requireMember(a.apartment_id);
+    const steps = this.db.chores.find((c) => c.id === a.chore_id)?.checklist?.length ?? 0;
+    if (!Number.isInteger(index) || index < 0 || index >= steps) throw new AppError('invalid');
+    const set = new Set((a.checklist_done ?? []).filter((x) => x !== index));
+    if (done) set.add(index);
+    a.checklist_done = [...set].sort((x, y) => x - y);
+    this.commit();
+    return [...a.checklist_done];
+  }
+
+  async setCompletionPhoto(assignmentId: UUID, path: string | null) {
+    const c = this.db.completions.find((x) => x.assignment_id === assignmentId);
+    if (!c) throw new AppError('not_found');
+    this.requireMember(c.apartment_id);
+    if (c.completed_by !== this.uid()) throw new AppError('forbidden');
+    if (path !== null && path.split('/')[0] !== c.apartment_id) throw new AppError('invalid');
+    c.photo_path = path;
+    this.commit();
+  }
+
+  async notifyCover(): Promise<void> {}
+
+  // ---------------------------------------------------------------- comments & reactions
+  // Same rules as RLS: members only, on things of this apartment; delete own (or any, if admin).
+  private requireEntity(apartmentId: UUID, entity: CommentEntity, id: UUID) {
+    const rows: { id: UUID; apartment_id: UUID }[] = entity === 'assignment' ? this.db.assignments : entity === 'report' ? this.db.reports : (this.db.adhoc ?? []);
+    if (!rows.some((r) => r.id === id && r.apartment_id === apartmentId)) throw new AppError('forbidden');
+  }
+
+  async addComment(apartmentId: UUID, entity: CommentEntity, entityId: UUID, body: string) {
+    this.requireMember(apartmentId);
+    this.requireEntity(apartmentId, entity, entityId);
+    const text = body.trim();
+    if (text.length < 1 || text.length > 500) throw new AppError('invalid');
+    const comment: Comment = { id: newId(), apartment_id: apartmentId, entity_type: entity, entity_id: entityId, author_id: this.uid(), body: text, created_at: nowIso() };
+    (this.db.comments ??= []).push(comment);
+    this.commit();
+    return structuredClone(comment);
+  }
+
+  async deleteComment(id: UUID) {
+    const c = this.find(this.db.comments ?? [], id);
+    this.requireMember(c.apartment_id);
+    if (c.author_id !== this.uid() && !this.isAdmin(c.apartment_id)) throw new AppError('forbidden');
+    this.db.comments = (this.db.comments ?? []).filter((x) => x.id !== id);
+    this.commit();
+  }
+
+  async toggleReaction(apartmentId: UUID, entity: CommentEntity, entityId: UUID, emoji: ReactionEmoji) {
+    this.requireMember(apartmentId);
+    this.requireEntity(apartmentId, entity, entityId);
+    if (!REACTION_EMOJIS.includes(emoji)) throw new AppError('invalid');
+    const me = this.uid();
+    const list = (this.db.reactions ??= []);
+    const i = list.findIndex((r) => r.entity_type === entity && r.entity_id === entityId && r.user_id === me && r.emoji === emoji);
+    if (i >= 0) list.splice(i, 1);
+    else list.push({ apartment_id: apartmentId, entity_type: entity, entity_id: entityId, user_id: me, emoji, created_at: nowIso() });
+    this.commit();
+  }
+
+  // ---------------------------------------------------------------- house board
+  private requireNoteAuthor(note: HouseNote) {
+    this.requireMember(note.apartment_id);
+    const me = this.uid();
+    if (note.created_by !== me && !this.isAdmin(note.apartment_id)) throw new AppError('forbidden');
+  }
+
+  // ---------------------------------------------------------------- tasks with an exact time
+  // Same rules as the database (RLS + complete_adhoc_task): members only, creator fixed,
+  // "done" only through completeAdhocTask, delete by creator or owner.
+  private activeMember(apartmentId: UUID, userId: UUID | null) {
+    if (userId !== null && !this.db.members.some((m) => m.apartment_id === apartmentId && m.user_id === userId && m.left_at === null)) {
+      throw new AppError('forbidden');
+    }
+  }
+
+  async createAdhocTask(apartmentId: UUID, input: Parameters<Repository['createAdhocTask']>[1]) {
+    this.requireMember(apartmentId);
+    this.activeMember(apartmentId, input.assignee_id);
+    const title = input.title.trim();
+    if (title.length < 1 || title.length > 80) throw new AppError('invalid');
+    const ts = nowIso();
+    const task: AdhocTask = {
+      id: input.id ?? newId(),
+      apartment_id: apartmentId,
+      chore_id: input.chore_id,
+      title,
+      assignee_id: input.assignee_id,
+      created_by: this.uid(),
+      scheduled_at: new Date(input.scheduled_at).toISOString(),
+      status: 'planned',
+      started_at: null,
+      done_at: null,
+      done_by: null,
+      duration_min: input.duration_min,
+      note: input.note,
+      photo_paths: input.photo_paths ?? [],
+      linked_assignment_id: input.linked_assignment_id,
+      created_at: ts,
+      updated_at: ts,
+    };
+    (this.db.adhoc ??= []).push(task);
+    this.log(apartmentId, 'adhoc_task', task.id, 'created', title);
+    this.commit();
+    return structuredClone(task);
+  }
+
+  async updateAdhocTask(id: UUID, patch: Parameters<Repository['updateAdhocTask']>[1]) {
+    const task = this.find(this.db.adhoc ?? [], id);
+    this.requireMember(task.apartment_id);
+    if (patch.assignee_id !== undefined) this.activeMember(task.apartment_id, patch.assignee_id);
+    const before = task.status;
+    Object.assign(task, patch, { updated_at: nowIso() });
+    if (patch.scheduled_at) task.scheduled_at = new Date(patch.scheduled_at).toISOString();
+    if (task.status !== 'done') {
+      task.done_at = null;
+      task.done_by = null;
+    }
+    if (task.status === 'in_progress' && !task.started_at) task.started_at = nowIso();
+    if (task.status === 'planned') task.started_at = null;
+    if (before !== task.status && (task.status === 'cancelled' || task.status === 'not_done')) {
+      this.log(task.apartment_id, 'adhoc_task', id, 'status_changed', task.title, { status: { from: before, to: task.status } });
+    }
+    this.commit();
+  }
+
+  async completeAdhocTask(id: UUID, doneAt: string | null) {
+    const task = this.find(this.db.adhoc ?? [], id);
+    this.requireMember(task.apartment_id);
+    if (task.status === 'done') return;
+    if (task.status === 'cancelled') throw new AppError('not_pending');
+    const at = doneAt ? new Date(doneAt) : new Date();
+    if (at.getTime() > Date.now() + 5 * 60_000 || at.getTime() < Date.now() - 30 * 86_400_000) throw new AppError('invalid_time');
+    const me = this.uid();
+    Object.assign(task, { status: 'done', done_at: at.toISOString(), done_by: me, assignee_id: task.assignee_id ?? me, updated_at: nowIso() });
+    const turn = task.linked_assignment_id ? this.db.assignments.find((a) => a.id === task.linked_assignment_id) : undefined;
+    if (turn && turn.status === 'pending' && !this.db.completions.some((c) => c.assignment_id === turn.id)) {
+      this.db.completions.push({ id: newId(), apartment_id: turn.apartment_id, assignment_id: turn.id, completed_by: me, completed_at: task.done_at!, note: null });
+      turn.status = 'done';
+      turn.completed_at = task.done_at;
+      this.log(turn.apartment_id, 'chore_completion', turn.id, 'completed', this.db.chores.find((c) => c.id === turn.chore_id)?.title ?? null);
+    } else {
+      this.log(task.apartment_id, 'adhoc_task', id, 'completed', task.title);
+    }
+    this.commit();
+  }
+
+  async deleteAdhocTask(id: UUID) {
+    const task = this.find(this.db.adhoc ?? [], id);
+    this.requireMember(task.apartment_id);
+    const me = this.uid();
+    if (task.created_by !== me && !this.isAdmin(task.apartment_id)) throw new AppError('forbidden');
+    this.db.adhoc = (this.db.adhoc ?? []).filter((x) => x.id !== id);
+    this.log(task.apartment_id, 'adhoc_task', id, 'deleted', task.title);
+    this.commit();
+  }
+
+  async createNote(apartmentId: UUID, input: Parameters<Repository['createNote']>[1]) {
+    this.requireMember(apartmentId);
+    const ts = nowIso();
+    const note: HouseNote = { id: newId(), apartment_id: apartmentId, ...input, created_by: this.uid(), created_at: ts, updated_at: ts };
+    (this.db.notes ??= []).push(note);
+    this.commit();
+    return structuredClone(note);
+  }
+
+  async updateNote(id: UUID, input: Parameters<Repository['updateNote']>[1]) {
+    const note = this.find(this.db.notes ?? [], id);
+    this.requireNoteAuthor(note);
+    Object.assign(note, input, { updated_at: nowIso() });
+    this.commit();
+  }
+
+  async deleteNote(id: UUID) {
+    const note = this.find(this.db.notes ?? [], id);
+    this.requireNoteAuthor(note);
+    this.db.notes = (this.db.notes ?? []).filter((x) => x.id !== id);
+    this.commit();
+  }
+
   async reassignAssignments(changes: { id: UUID; assignee_id: UUID }[]) {
     for (const c of changes) {
       const a = this.find(this.db.assignments, c.id);
       this.requireMember(a.apartment_id);
-      if (a.status === 'pending') a.assignee_id = c.assignee_id;
+      // like the database guard: a new assignee withdraws a pending offer
+      if (a.status === 'pending' && a.assignee_id !== c.assignee_id) Object.assign(a, { assignee_id: c.assignee_id, offered_at: null });
     }
     this.commit();
   }

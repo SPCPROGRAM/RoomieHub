@@ -45,7 +45,7 @@ export function MemberStack({ members, max = 3 }: { members: Member[]; max?: num
         <Avatar key={m.user_id} name={m.profile.display_name} color={m.profile.avatar_color} size="sm" ring />
       ))}
       {extra > 0 && (
-        <span className="inline-grid h-7 min-w-7 place-items-center rounded-full bg-sunken px-1.5 text-[11px] font-semibold text-muted ring-2 ring-surface" title={members.slice(max).map((m) => m.profile.display_name).join(', ')}>
+        <span className="inline-grid h-7 min-w-7 place-items-center rounded-full bg-sunken px-1.5 text-2xs font-semibold text-muted ring-2 ring-surface" title={members.slice(max).map((m) => m.profile.display_name).join(', ')}>
           +{extra}
         </span>
       )}

@@ -1,4 +1,6 @@
-import { Bot, Code2, ExternalLink, Heart, Sparkles } from 'lucide-react';
+import { useEffect } from 'react';
+import { useLocation } from 'react-router';
+import { Code2, ExternalLink, Heart, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { LogoMark } from '@/components/brand/Logo';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -8,11 +10,17 @@ import { APP_VERSION, CHANGELOG, CREDITS } from '@/config/changelog';
 import { formatDate } from '@/domain/dates';
 import { useAuth } from '@/providers/AuthProvider';
 import { usePreferences } from '@/providers/PreferencesProvider';
+import { ErrorLogCard } from './ErrorLogCard';
 
 export default function AboutPage() {
   const { t } = useTranslation();
   const { intl, language } = usePreferences();
   const { mode } = useAuth();
+  const { hash } = useLocation();
+  // the home notice "Ver novedades" links to /about#novedades
+  useEffect(() => {
+    if (hash === '#novedades') document.getElementById('novedades')?.scrollIntoView({ block: 'start' });
+  }, [hash]);
 
   return (
     <>
@@ -36,8 +44,7 @@ export default function AboutPage() {
                 </span>
                 <div>
                   <p className="text-xs text-muted">{t('about.madeBy')}</p>
-                  <p className="text-[15px] font-semibold">{CREDITS.realName}</p>
-                  <p className="text-xs text-muted">@{CREDITS.author}</p>
+                  <p className="text-md font-semibold">{CREDITS.author}</p>
                 </div>
               </div>
               <a href={CREDITS.github} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-xl border border-line px-3 py-2.5 text-sm hover:bg-sunken">
@@ -47,21 +54,11 @@ export default function AboutPage() {
                   <span className="block truncate font-medium">{CREDITS.github.replace('https://', '')}</span>
                 </span>
               </a>
-              <div className="flex items-center gap-3">
-                <span className="grid h-10 w-10 place-items-center rounded-xl bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300">
-                  <Bot className="h-5 w-5" aria-hidden />
-                </span>
-                <div>
-                  <p className="text-xs text-muted">{t('about.coDeveloper')}</p>
-                  <p className="text-[15px] font-semibold">{CREDITS.coDeveloper}</p>
-                </div>
-              </div>
-              <p className="text-xs text-muted">{t('about.coDeveloperNote', { author: `${CREDITS.realName} (${CREDITS.author})` })}</p>
               <p className="flex items-start gap-2 text-sm text-muted">
                 <Heart className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" aria-hidden />
-                {t('about.credits', { author: `${CREDITS.realName} (${CREDITS.author})` })}
+                {t('about.credits', { author: CREDITS.author })}
               </p>
-              <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">{t('about.betaNote', { author: `${CREDITS.realName} (${CREDITS.author})` })}</p>
+              <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">{t('about.betaNote', { author: CREDITS.author })}</p>
               <p className="text-xs text-subtle">
                 {t('settings.mode')}: {mode === 'supabase' ? t('settings.modeSupabase') : t('settings.modeDemo')}
               </p>
@@ -69,7 +66,7 @@ export default function AboutPage() {
           </Card>
         </div>
 
-        <Card>
+        <Card id="novedades" className="scroll-mt-20">
           <CardHeader title={t('about.whatsNew')} icon={<Sparkles className="h-4.5 w-4.5" />} />
           <CardBody>
             <ol className="space-y-6">
@@ -77,7 +74,7 @@ export default function AboutPage() {
                 <li key={release.version} className="relative border-l-2 border-line pl-5">
                   <span className={`absolute -left-[7px] top-1.5 h-3 w-3 rounded-full ${i === 0 ? 'bg-brand-500' : 'bg-line'}`} aria-hidden />
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="tabular text-[15px] font-semibold">v{release.version}</h2>
+                    <h2 className="tabular text-md font-semibold">v{release.version}</h2>
                     {release.channel === 'beta' && <Badge tone="warning">Beta</Badge>}
                     {i === 0 && <Badge tone="brand">{t('about.current')}</Badge>}
                     <span className="text-xs text-muted">{t('about.released', { date: formatDate(release.date, intl, { dateStyle: 'long' }) })}</span>
@@ -95,6 +92,9 @@ export default function AboutPage() {
             </ol>
           </CardBody>
         </Card>
+      </div>
+      <div className="mt-5">
+        <ErrorLogCard />
       </div>
     </>
   );

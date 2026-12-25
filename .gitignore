@@ -16,5 +16,6 @@ supabase/.temp
 
 .vercel
 .env*
+!.env.example
 backups/
 *.local.sql

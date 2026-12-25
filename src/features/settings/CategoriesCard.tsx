@@ -6,10 +6,10 @@ import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { Input } from '@/components/ui/Field';
 import { Segmented } from '@/components/ui/Segmented';
+import { formatAmountPlain, parseMoneyInput } from '@/domain/money';
 import { categorySchema } from '@/domain/schemas';
-import { PALETTE, type CategoryScope, type PaletteColor } from '@/domain/types';
+import { PALETTE, type Category, type CategoryScope, type PaletteColor } from '@/domain/types';
 import type { Household } from '@/hooks/useHousehold';
-import { features } from '@/config/features';
 import { cn } from '@/lib/cn';
 import { paletteOf } from '@/lib/palette';
 
@@ -24,17 +24,42 @@ export function ColorPicker({ value, onChange, label }: { value: string; onChang
           aria-checked={value === c}
           aria-label={c}
           onClick={() => onChange(c)}
-          className={cn('h-7 w-7 rounded-full ring-offset-2 ring-offset-surface transition-shadow', paletteOf(c).dot, value === c && 'ring-2 ring-ink')}
+          className={cn('h-7 w-7 touch:h-11 touch:w-11 rounded-full ring-offset-2 ring-offset-surface transition-shadow', paletteOf(c).dot, value === c && 'ring-2 ring-ink')}
         />
       ))}
     </div>
   );
 }
 
+/** Monthly budget of an expense category (v0.7); empty = no budget. Saved when leaving the field. */
+function BudgetInput({ h, category }: { h: Household; category: Category }) {
+  const { t } = useTranslation();
+  const shown = category.monthly_budget ? formatAmountPlain(category.monthly_budget, h.intl) : '';
+  const [value, setValue] = useState(shown);
+  const save = () => {
+    const next = value.trim() ? parseMoneyInput(value) : null;
+    if (value.trim() && next === null) return setValue(shown);
+    if (next === (category.monthly_budget ?? null)) return;
+    void h.run((repo) => repo.updateCategory(category.id, { monthly_budget: next }), { success: t('finances.budget.saved') });
+  };
+  return (
+    <Input
+      value={value}
+      inputMode="numeric"
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={save}
+      placeholder={t('finances.budget.placeholder')}
+      aria-label={t('finances.budget.of', { name: category.name })}
+      disabled={!h.canWrite}
+      className="h-9 w-32 text-right text-sm tabular"
+    />
+  );
+}
+
 export function CategoriesCard({ h }: { h: Household }) {
   const { t } = useTranslation();
   const confirm = useConfirm();
-  const scopes = (['chore', 'expense', 'shopping'] as const).filter((s) => s === 'chore' || (s === 'expense' ? features.finances : features.shopping));
+  const scopes = (['chore', 'expense', 'shopping'] as const).filter((s) => s === 'chore' || (s === 'expense' ? h.modules.finances : h.modules.shopping));
   const [scope, setScope] = useState<CategoryScope>(scopes[0] ?? 'chore');
   const [name, setName] = useState('');
   const [color, setColor] = useState<PaletteColor>('teal');
@@ -61,12 +86,13 @@ export function CategoriesCard({ h }: { h: Household }) {
           options={scopes.map((s) => ({ value: s, label: t(`settings.categoryScopes.${s}`) }))}
         />
         )}
+        {scope === 'expense' && <p className="text-xs text-subtle">{t('finances.budget.hint')}</p>}
         <ul className="space-y-1.5">
           {list.map((c) => (
             <li key={c.id} className="flex items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-sunken/60">
               <button
                 type="button"
-                className={cn('h-4 w-4 shrink-0 rounded-full', paletteOf(c.color).dot)}
+                className={cn('touch-target h-4 w-4 shrink-0 rounded-full', paletteOf(c.color).dot)}
                 title={t('settings.color')}
                 aria-label={t('settings.color')}
                 disabled={!h.canWrite}
@@ -76,6 +102,7 @@ export function CategoriesCard({ h }: { h: Household }) {
                 }}
               />
               <span className="min-w-0 flex-1 truncate text-sm">{c.name}</span>
+              {scope === 'expense' && <BudgetInput key={`${c.id}-${c.monthly_budget ?? 0}`} h={h} category={c} />}
               <Button
                 variant="ghost"
                 size="icon"

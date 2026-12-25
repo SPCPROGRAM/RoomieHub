@@ -6,25 +6,11 @@ Datos del despliegue actual:
 |---|---|
 | App publicada | https://roomiehub-drab.vercel.app (Vercel, proyecto `roomiehub`, equipo `roomie-hub`) |
 | Base de datos, cuentas y fotos | Supabase, proyecto `tsmzvexgtjewrdhnpqxi` |
-| Código | Esta carpeta (`Documents/RoomieHub`). **Todavía sin copia en la nube: ver paso 1** |
+| Código | https://github.com/SPCPROGRAM/RoomieHub (CI en cada push y PR; Dependabot mensual) |
 
-## 1. Respaldo del código (hacerlo una vez, recomendado)
+## 1. Rutina mensual
 
-Hoy el código existe solo en este computador. Para no perderlo:
-
-1. Instala Git: https://git-scm.com/download/win (opciones por defecto).
-2. Crea una cuenta en https://github.com y un repositorio **privado** vacío llamado `roomiehub`.
-3. En la terminal de VS Code (dentro de `RoomieHub`):
-   ```bash
-   git init
-   git add .
-   git commit -m "RoomieHub v1"
-   git branch -M main
-   git remote add origin https://github.com/TU_USUARIO/roomiehub.git
-   git push -u origin main
-   ```
-   `.env.local` está excluido por `.gitignore`: tus claves no se suben.
-4. Opcional: en Vercel → proyecto `roomiehub` → *Settings → Git* conecta el repositorio. Desde entonces, cada `git push` publica automáticamente.
+La lista paso a paso (dependencias, Supabase, copias, Vercel y prueba de la app) está en [MANTENIMIENTO-SIN-IA.md](MANTENIMIENTO-SIN-IA.md).
 
 ## 2. Cómo hacer un cambio en la app
 
@@ -45,7 +31,7 @@ Si una publicación sale mal: Vercel → proyecto → *Deployments* → en la ve
 
 ## 3. Cambios en la base de datos
 
-- **Nunca** edites ni vuelvas a ejecutar las migraciones ya aplicadas (`20261124000001…0004` y `setup_all.sql`).
+- **Nunca** edites ni vuelvas a ejecutar las migraciones ya aplicadas (todo `supabase/migrations/`). `setup_all.sql` se genera con `npm run db:bundle`.
 - Cada cambio de estructura va en un archivo **nuevo** en `supabase/migrations/` con fecha posterior, ej. `20261210000001_agrega_campo_x.sql`.
 - Pruébalo primero con `npm run test:db` (lo ejecuta en un PostgreSQL local de prueba) y luego pégalo en Supabase → *SQL Editor* → *Run*.
 - Mantén RLS activado en toda tabla nueva.

@@ -38,7 +38,8 @@ export function SettlementFormSheet({ h, open, onClose, suggestion }: { h: House
           settled_on: v.settledOn,
           note: v.note.trim() || null,
         }),
-      { success: t('finances.settlementSaved') },
+      // paid to someone else: it waits until they confirm it (v0.7)
+      { success: v.toUser === h.userId ? t('finances.settlementSaved') : t('finances.pending.saved', { name: h.nameOf(v.toUser) }) },
     );
     if (r.ok) onClose();
   });

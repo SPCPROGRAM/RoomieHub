@@ -48,3 +48,37 @@ describe('notification messages', () => {
     expect(dedupeKey('daily', today)).toBe('daily:2026-11-26');
   });
 });
+
+describe('convivencia notices (v0.6)', () => {
+  it('a reminder names who sent it and how urgent the turn is', async () => {
+    const { buildNudgeNotice } = await import('../../supabase/functions/notify/logic');
+    const m = buildNudgeNotice({ id: 'n1', chore_title: 'Limpiar baño', due_date: '2026-12-24' }, 'Valentina', { user_id: 'b', locale: 'es' }, '2026-12-24');
+    expect(m).toMatchObject({ title: 'Valentina te recuerda', body: 'Limpiar baño (vence hoy)', url: '/chores' });
+    const late = buildNudgeNotice({ id: 'n2', chore_title: 'Dishes', due_date: '2026-12-20' }, 'Ana', { user_id: 'b', locale: 'en' }, '2026-12-24');
+    expect(late.body).toBe('Dishes (overdue)');
+  });
+
+  it('a cover notice lists the turns in date order, once per person', async () => {
+    const { buildCoverNotice } = await import('../../supabase/functions/notify/logic');
+    const m = buildCoverNotice(
+      [
+        { chore_title: 'Sacar basura', due_date: '2026-12-27', absent_name: 'Mateo' },
+        { chore_title: 'Limpiar baño', due_date: '2026-12-26', absent_name: 'Mateo' },
+      ],
+      { user_id: 'b', locale: 'es' },
+    );
+    expect(m?.title).toBe('Cubres a Mateo');
+    expect(m?.body).toBe('Limpiar baño (sáb 26), Sacar basura (dom 27)');
+    expect(buildCoverNotice([], { user_id: 'b', locale: 'es' })).toBeNull();
+  });
+});
+
+describe('weekly summary start (0.7 release)', () => {
+  it('stays silent until 2026-12-31 and runs from then on', async () => {
+    const { weeklyStarted, WEEKLY_FROM } = await import('../../supabase/functions/notify/logic');
+    expect(WEEKLY_FROM).toBe('2026-12-31');
+    expect(weeklyStarted('2026-12-27')).toBe(false);
+    expect(weeklyStarted('2026-12-31')).toBe(true);
+    expect(weeklyStarted('2027-01-03')).toBe(true);
+  });
+});

@@ -3,8 +3,18 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import vercel from './vercel.json' with { type: 'json' };
+
+// `vite preview` serves the same security headers as Vercel (minus HTTPS-only ones), so the e2e
+// tests catch Content-Security-Policy violations before they reach production.
+const previewHeaders = Object.fromEntries(
+  (vercel.headers.find((h) => h.source === '/(.*)')?.headers ?? [])
+    .filter((h) => h.key !== 'Strict-Transport-Security')
+    .map((h) => [h.key, h.value.replace(/; upgrade-insecure-requests/, '')]),
+);
 
 export default defineConfig({
+  preview: { headers: previewHeaders },
   define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '1.0.0') },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
@@ -27,7 +37,7 @@ export default defineConfig({
         scope: '/',
         display: 'standalone',
         orientation: 'portrait',
-        theme_color: '#0f766e',
+        theme_color: '#f6f6f3',
         background_color: '#f6f6f3',
         categories: ['lifestyle', 'productivity', 'finance'],
         icons: [
@@ -37,9 +47,10 @@ export default defineConfig({
           { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
         shortcuts: [
-          { name: 'Nueva tarea', short_name: 'Tarea', url: '/chores?new=1' },
-          { name: 'Calendario', short_name: 'Calendario', url: '/calendar' },
-          { name: 'Reportar daño', short_name: 'Daño', url: '/maintenance' },
+          // v0.7: the three long-press actions on the Android icon (the manifest has one language: Spanish)
+          { name: 'Marcar tarea', short_name: 'Marcar', description: 'Marcar una tarea con hora exacta', url: '/?mark=1', icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] },
+          { name: 'Mis tareas de hoy', short_name: 'Mis tareas', url: '/chores?mine=1', icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] },
+          { name: 'Reportar daño', short_name: 'Daño', url: '/maintenance?new=1', icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] },
         ],
       },
       workbox: {
@@ -59,5 +70,20 @@ export default defineConfig({
     target: 'es2022',
     sourcemap: false,
     chunkSizeWarningLimit: 800,
+    rolldownOptions: {
+      output: {
+        // Vendor code in stable chunks (manualChunks in Rollup terms): it changes far less often than
+        // the app, so phones keep it cached across releases. Each one loads only when something uses it.
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 30 },
+            { name: 'router', test: /node_modules[\\/]react-router[\\/]/, priority: 20 },
+            { name: 'i18n', test: /node_modules[\\/](i18next|react-i18next)[\\/]/, priority: 20 },
+            { name: 'supabase', test: /node_modules[\\/](@supabase|iceberg-js)[\\/]/, priority: 20 },
+            { name: 'forms', test: /node_modules[\\/](zod|react-hook-form|@hookform)[\\/]/, priority: 20 },
+          ],
+        },
+      },
+    },
   },
 });

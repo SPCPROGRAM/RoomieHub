@@ -1,11 +1,12 @@
-import { ArrowLeftRight, Check, MoreVertical, Pencil, Plane, Undo2 } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowLeftRight, BellRing, Check, HandHelping, ListChecks, MessageCircle, MoreVertical, PanelTopOpen, Pencil, Plane, Undo2 } from 'lucide-react';
+import { useRef, useState, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CategoryTag } from '@/components/shared/CategoryTag';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge, type Tone } from '@/components/ui/Badge';
 import { formatDate, todayISO } from '@/domain/dates';
 import { displayStatus, type DisplayStatus } from '@/domain/rotation';
+import { checklistProgress } from '@/domain/social';
 import type { Chore, ChoreAssignment } from '@/domain/types';
 import type { Household } from '@/hooks/useHousehold';
 import { cn } from '@/lib/cn';
@@ -23,9 +24,31 @@ const STRIP: Record<DisplayStatus | 'today', string> = {
 };
 
 /** Room the actions menu needs below its button; with less it opens upwards, clear of the bottom bar. */
-const MENU_ROOM = 260;
+const MENU_ROOM = 300;
 
-export function AssignmentRow({ h, assignment, chore, onSwap, onEdit }: { h: Household; assignment: ChoreAssignment; chore: Chore | undefined; onSwap: (a: ChoreAssignment) => void; onEdit: (c: Chore) => void }) {
+/** Swipe on a phone: this far to the right marks the turn done, this far to the left opens its options. */
+const SWIPE_DONE = 80;
+const SWIPE_MENU = -64;
+
+export function AssignmentRow({
+  h,
+  assignment,
+  chore,
+  onSwap,
+  onEdit,
+  onDetails,
+  comments = 0,
+}: {
+  h: Household;
+  assignment: ChoreAssignment;
+  chore: Chore | undefined;
+  onSwap: (a: ChoreAssignment) => void;
+  onEdit: (c: Chore) => void;
+  /** Open the turn sheet (offer/take, steps, photo, comments). */
+  onDetails?: (a: ChoreAssignment) => void;
+  /** Comments on this turn (badge). */
+  comments?: number;
+}) {
   const { t } = useTranslation();
   const [menu, setMenu] = useState(false);
   const [menuUp, setMenuUp] = useState(false);
@@ -36,16 +59,87 @@ export function AssignmentRow({ h, assignment, chore, onSwap, onEdit }: { h: Hou
   const member = h.memberById.get(assignment.assignee_id);
   const done = assignment.status === 'done';
   const swapped = assignment.assignee_id !== assignment.original_assignee_id;
+  // remind someone else's pending turn, once a day (the server enforces it too)
+  const canNudge = assignment.status === 'pending' && assignment.assignee_id !== h.userId && chore?.archived_at === null;
+  const nudgedToday = (h.snap.nudges ?? []).some((n) => n.assignment_id === assignment.id && n.sent_on === today);
+  const offered = assignment.status === 'pending' && !!assignment.offered_at;
+  const steps = checklistProgress(chore?.checklist, assignment.checklist_done);
+
+  const nudge = async () => {
+    const name = h.fullNameOf(assignment.assignee_id).replace(/\s*\(.*\)$/, '');
+    await h.run((repo) => repo.nudgeAssignment(assignment.id), {
+      success: (r) => (r === 'already' ? t('chores.nudge.already', { name }) : h.mode === 'demo' ? t('chores.nudge.sentDemo', { name }) : t('chores.nudge.sent', { name })),
+    });
+  };
 
   const toggle = async () => {
     const r = await toggleAssignment(h, assignment, t);
     setJustDone(r.ok && !done);
   };
 
+  // --- swipe (touch only; vertical scrolling stays with the browser through touch-action: pan-y)
+  const swipe = useRef<{ id: number; x: number; y: number; active: boolean } | null>(null);
+  const swallowClick = useRef(false);
+  const [dx, setDx] = useState(0);
+  const canSwipe = h.canWrite && assignment.status !== 'skipped';
+
+  const onPointerDown = (e: PointerEvent<HTMLLIElement>) => {
+    if (e.pointerType !== 'touch' || !canSwipe || menu) return;
+    swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY, active: false };
+  };
+  const onPointerMove = (e: PointerEvent<HTMLLIElement>) => {
+    const s = swipe.current;
+    if (!s || s.id !== e.pointerId) return;
+    const mx = e.clientX - s.x;
+    const my = e.clientY - s.y;
+    if (!s.active) {
+      if (Math.abs(my) > 12 && Math.abs(my) > Math.abs(mx)) {
+        swipe.current = null; // the person is scrolling
+        return;
+      }
+      if (Math.abs(mx) < 12 || Math.abs(mx) < Math.abs(my) * 1.5) return;
+      s.active = true;
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    }
+    setDx(Math.max(-90, Math.min(110, mx)));
+  };
+  const onPointerEnd = (e: PointerEvent<HTMLLIElement>) => {
+    const s = swipe.current;
+    swipe.current = null;
+    if (!s?.active) return;
+    // the finger that swiped must not also press the button it started on
+    swallowClick.current = true;
+    window.setTimeout(() => (swallowClick.current = false), 400);
+    const moved = dx;
+    setDx(0);
+    if (moved >= SWIPE_DONE) void toggle();
+    else if (moved <= SWIPE_MENU) {
+      setMenuUp(window.innerHeight - e.currentTarget.getBoundingClientRect().bottom < MENU_ROOM);
+      setMenu(true);
+    }
+  };
+
   return (
     <li
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerEnd}
+      onPointerCancel={onPointerEnd}
+      onClickCapture={(e) => {
+        if (!swallowClick.current) return;
+        swallowClick.current = false;
+        e.stopPropagation();
+        e.preventDefault();
+      }}
+      style={{
+        touchAction: 'pan-y',
+        transform: dx ? `translateX(${dx}px)` : undefined,
+        transition: dx ? 'none' : 'transform 250ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 300ms, border-color 300ms',
+      }}
       className={cn(
-        'group relative flex items-center gap-3 rounded-2xl border bg-surface py-3 pl-4 pr-3 transition-colors duration-300 sm:pl-5 sm:pr-4',
+        'group relative flex items-center gap-3 rounded-2xl border bg-surface py-3 pl-4 pr-3 sm:pl-5 sm:pr-4',
+        dx >= SWIPE_DONE && 'border-emerald-400! bg-emerald-50 dark:bg-emerald-500/10',
+        dx <= SWIPE_MENU && 'border-(--accent)!',
         // an open menu must sit above the rows after this one
         menu && 'z-30',
         status === 'overdue' ? 'border-rose-200 dark:border-rose-500/30' : dueToday ? 'border-amber-200 dark:border-amber-500/30' : 'border-line',
@@ -61,11 +155,11 @@ export function AssignmentRow({ h, assignment, chore, onSwap, onEdit }: { h: Hou
       <button
         type="button"
         onClick={() => void toggle()}
-        disabled={!h.canWrite || assignment.status === 'skipped'}
+        disabled={assignment.status === 'skipped'}
         aria-label={done ? t('chores.undoComplete') : t('chores.complete')}
         aria-pressed={done}
         className={cn(
-          'grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 transition-all duration-200 active:scale-90 disabled:opacity-40',
+          'touch-target grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 transition-all duration-200 active:scale-90 disabled:opacity-40',
           done ? 'animate-check border-emerald-500 bg-emerald-500 text-white shadow-[0_6px_16px_-6px_rgb(16_185_129/0.7)]' : 'border-line text-transparent hover:border-emerald-400 hover:text-emerald-400',
           status === 'overdue' && 'border-rose-300 dark:border-rose-500/50',
           dueToday && 'border-amber-300 dark:border-amber-500/50',
@@ -74,7 +168,7 @@ export function AssignmentRow({ h, assignment, chore, onSwap, onEdit }: { h: Hou
         <Check className="h-4 w-4" strokeWidth={3} />
       </button>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[15px] font-medium">
+        <p className="truncate text-md font-medium">
           <span className={cn('strike', done && 'text-muted')} data-done={done}>
             {chore?.title ?? '—'}
           </span>
@@ -85,11 +179,35 @@ export function AssignmentRow({ h, assignment, chore, onSwap, onEdit }: { h: Hou
           {swapped && (assignment.swapped_at ? (
             <span className="text-xs text-subtle">{t('chores.swappedFrom', { name: h.nameOf(assignment.original_assignee_id) })}</span>
           ) : (
-            <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:bg-sky-500/10 dark:text-sky-300">
+            <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-2xs font-semibold text-sky-700 dark:bg-sky-500/10 dark:text-sky-300">
               <Plane className="h-3 w-3" aria-hidden />
               {t('away.covers', { name: h.nameOf(assignment.original_assignee_id) })}
             </span>
           ))}
+          {offered && (
+            <button
+              type="button"
+              onClick={() => onDetails?.(assignment)}
+              className="touch-target inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-2xs font-semibold text-violet-700 dark:bg-violet-500/10 dark:text-violet-300"
+            >
+              <HandHelping className="h-3 w-3" aria-hidden />
+              {assignment.assignee_id === h.userId ? t('turn.youOfferedShort') : t('turn.available')}
+            </button>
+          )}
+          {steps.total > 0 && (
+            <span className={cn('inline-flex items-center gap-1 text-xs', steps.done === steps.total ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted')}>
+              <ListChecks className="h-3.5 w-3.5" aria-hidden />
+              <span aria-label={t('turn.progressLabel', { done: steps.done, total: steps.total })}>
+                {steps.done}/{steps.total}
+              </span>
+            </span>
+          )}
+          {comments > 0 && (
+            <span className="inline-flex items-center gap-1 text-xs text-muted">
+              <MessageCircle className="h-3.5 w-3.5" aria-hidden />
+              <span aria-label={t('turn.commentsLabel', { count: comments })}>{comments}</span>
+            </span>
+          )}
         </div>
       </div>
       <span className="hidden sm:block">
@@ -114,7 +232,7 @@ export function AssignmentRow({ h, assignment, chore, onSwap, onEdit }: { h: Hou
             if (!menu) setMenuUp(window.innerHeight - e.currentTarget.getBoundingClientRect().bottom < MENU_ROOM);
             setMenu((v) => !v);
           }}
-          className="grid h-8 w-8 place-items-center rounded-lg text-subtle hover:bg-sunken hover:text-ink"
+          className="touch-target grid h-8 w-8 place-items-center rounded-lg text-subtle hover:bg-sunken hover:text-ink"
           aria-label={t('common.actions')}
           aria-expanded={menu}
           disabled={!h.canWrite}
@@ -125,6 +243,20 @@ export function AssignmentRow({ h, assignment, chore, onSwap, onEdit }: { h: Hou
           <>
             <div className="fixed inset-0 z-10" onClick={() => setMenu(false)} aria-hidden />
             <div className={cn('absolute right-0 z-20 w-56 animate-pop rounded-xl border border-line bg-elevated p-1 shadow-float', menuUp ? 'bottom-9' : 'top-9')} role="menu">
+              {onDetails && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-sunken"
+                  onClick={() => {
+                    setMenu(false);
+                    onDetails(assignment);
+                  }}
+                >
+                  <PanelTopOpen className="h-4 w-4" aria-hidden />
+                  {t('turn.details')}
+                </button>
+              )}
               {chore && chore.archived_at === null && (
                 <button
                   type="button"
@@ -137,6 +269,21 @@ export function AssignmentRow({ h, assignment, chore, onSwap, onEdit }: { h: Hou
                 >
                   <Pencil className="h-4 w-4" aria-hidden />
                   {t('chores.editOrDelete')}
+                </button>
+              )}
+              {canNudge && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={nudgedToday}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-sunken disabled:cursor-default disabled:text-subtle disabled:hover:bg-transparent"
+                  onClick={() => {
+                    setMenu(false);
+                    void nudge();
+                  }}
+                >
+                  <BellRing className="h-4 w-4" aria-hidden />
+                  {nudgedToday ? t('chores.nudge.done') : t('chores.nudge.action', { name: h.fullNameOf(assignment.assignee_id).replace(/\s*\(.*\)$/, '') })}
                 </button>
               )}
               {assignment.status === 'pending' && (

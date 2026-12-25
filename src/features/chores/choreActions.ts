@@ -1,7 +1,7 @@
-import { startOfWeek, todayISO } from '@/domain/dates';
-import { planAbsenceReassignments, type AbsenceRange } from '@/domain/absences';
+import { addDays, startOfWeek, todayISO } from '@/domain/dates';
+import { planAbsenceReassignments, planCompensation, type AbsenceRange } from '@/domain/absences';
 import { choreMemberOrder, generateWeekAssignments } from '@/domain/rotation';
-import type { Chore, ChoreAssignment } from '@/domain/types';
+import type { Chore, ChoreAssignment, MemberAbsence } from '@/domain/types';
 import type { Household } from '@/hooks/useHousehold';
 import type { Repository } from '@/services/repository';
 import { celebrate, haptic } from '@/lib/haptics';
@@ -17,6 +17,7 @@ export function activeOrder(h: Household) {
  * generate this week again with the new rules. Completed turns and past weeks are never touched.
  */
 export async function regenerateFromThisWeek(repo: Repository, h: Household, chore: Chore, opts: { dropPending: boolean }) {
+  if (chore.frequency === 'once') return scheduleOneOff(repo, h, chore, opts);
   const week = startOfWeek(todayISO());
   if (opts.dropPending) await repo.deletePendingAssignments(h.snap.apartment.id, week, { choreId: chore.id, onwards: true });
   if (!h.snap.rotation.auto_generate) return;
@@ -30,6 +31,53 @@ export async function regenerateFromThisWeek(repo: Repository, h: Household, cho
     existing: opts.dropPending ? kept : h.snap.assignments,
   });
   await repo.insertAssignments(rows);
+}
+
+/** Monday far in the past: "every week" when clearing the pending turn of a one-off task. */
+const ANY_WEEK = '2000-01-03';
+
+/**
+ * A one-off task has exactly one turn, in the week of its date. It is created right away (also for
+ * future weeks and even with automatic generation off) so it shows up in the week, home and calendar.
+ */
+async function scheduleOneOff(repo: Repository, h: Household, chore: Chore, opts: { dropPending: boolean }) {
+  if (!chore.due_on) return;
+  if (opts.dropPending) await repo.deletePendingAssignments(h.snap.apartment.id, ANY_WEEK, { choreId: chore.id, onwards: true });
+  const kept = h.snap.assignments.filter((a) => a.chore_id === chore.id && !(opts.dropPending && a.status === 'pending'));
+  const rows = generateWeekAssignments({
+    absences: h.snap.absences,
+    apartmentId: h.snap.apartment.id,
+    weekStart: startOfWeek(chore.due_on),
+    chores: [chore],
+    rotation: { ...h.snap.rotation, member_order: activeOrder(h) },
+    existing: kept,
+  });
+  await repo.insertAssignments(rows);
+}
+
+/**
+ * Turns listed in a week: that week's turns, plus (in the current week) one-off tasks from earlier
+ * weeks that are still pending, so an overdue errand never drops out of sight.
+ */
+export function turnsForWeek(
+  assignments: readonly ChoreAssignment[],
+  week: string,
+  choreById: ReadonlyMap<string, Pick<Chore, 'archived_at' | 'frequency'>>,
+  today: string = todayISO(),
+): ChoreAssignment[] {
+  const current = startOfWeek(today);
+  return assignments.filter((a) => {
+    if (!isLiveTurn(a, choreById)) return false;
+    if (a.week_start === week) return true;
+    return week === current && a.week_start < week && a.status === 'pending' && choreById.get(a.chore_id)?.frequency === 'once';
+  });
+}
+
+/** One-off tasks worth listing: not done yet, or done in the last week. */
+export function visibleOneOff(chore: Chore, assignments: readonly ChoreAssignment[], today: string = todayISO()): boolean {
+  const turn = assignments.find((a) => a.chore_id === chore.id);
+  if (!turn || turn.status !== 'done') return true;
+  return (turn.completed_at ?? '').slice(0, 10) >= addDays(today, -7);
 }
 
 /**
@@ -67,7 +115,7 @@ export async function toggleAssignment(h: Household, a: ChoreAssignment, t: (key
     a.week_start === week &&
     !h.snap.assignments.some((x) => x.id !== a.id && x.assignee_id === h.userId && x.week_start === week && x.status === 'pending' && h.snap.chores.some((c) => c.id === x.chore_id && c.archived_at === null));
   if (!done) haptic('success');
-  const result = await h.run((repo) => (done ? repo.uncompleteAssignment(a.id) : repo.completeAssignment(h.snap.apartment.id, a.id, null)), {
+  const result = await h.mark(done ? { kind: 'uncompleteAssignment', assignmentId: a.id } : { kind: 'completeAssignment', assignmentId: a.id }, {
     success: done ? undefined : lastOfMyWeek ? t('chores.weekCleared') : t('chores.completed'),
   });
   if (result.ok && lastOfMyWeek) celebrate();
@@ -88,7 +136,45 @@ export async function applyAbsences(repo: Repository, h: Household, absences: re
     },
     today: todayISO(),
   });
-  if (changes.length) await repo.reassignAssignments(changes);
+  if (changes.length) {
+    await repo.reassignAssignments(changes);
+    // whoever now covers someone gets a push (the server sends each turn once)
+    const byId = new Map(h.snap.assignments.map((a) => [a.id, a]));
+    const covers = changes.filter((c) => c.assignee_id !== byId.get(c.id)?.original_assignee_id).map((c) => c.id);
+    await repo.notifyCover(covers);
+  }
+  return changes.length;
+}
+
+function orderForChore(h: Household) {
+  const order = activeOrder(h);
+  const choreById = new Map(h.snap.chores.map((c) => [c.id, c]));
+  return (id: string) => {
+    const chore = choreById.get(id);
+    return chore ? choreMemberOrder(chore, order) : order;
+  };
+}
+
+/**
+ * The absence of mine that is waiting for "give back the covered turns?": it ended in the last
+ * 30 days, nobody settled it, the household uses compensation and someone did cover a turn.
+ */
+export function pendingCompensation(h: Household, today: string = todayISO()) {
+  if (!h.snap.rotation.compensate_absences) return null;
+  const absence = (h.snap.absences ?? [])
+    .filter((a) => a.user_id === h.userId && !a.settled_at && a.ends_on < today && a.ends_on >= addDays(today, -30))
+    .sort((a, b) => b.ends_on.localeCompare(a.ends_on))[0];
+  if (!absence) return null;
+  const plan = planCompensation({ absence, assignments: h.snap.assignments, chores: h.snap.chores, absences: h.snap.absences, orderFor: orderForChore(h), today });
+  return plan.coveredBy.length > 0 ? { absence, plan } : null;
+}
+
+/** Give back the covered turns (or, with `giveBack` false, just close the question). */
+export async function settleCompensation(repo: Repository, h: Household, absence: MemberAbsence, giveBack: boolean): Promise<number> {
+  const changes = giveBack
+    ? planCompensation({ absence, assignments: h.snap.assignments, chores: h.snap.chores, absences: h.snap.absences, orderFor: orderForChore(h), today: todayISO() }).changes
+    : [];
+  await repo.settleAbsence(absence.id, changes);
   return changes.length;
 }
 

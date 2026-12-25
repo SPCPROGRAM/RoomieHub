@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { Camera, ChevronRight, MapPin, Plus, Wrench } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -10,7 +11,6 @@ import { Segmented } from '@/components/ui/Segmented';
 import { formatDate } from '@/domain/dates';
 import type { MaintenanceReport } from '@/domain/types';
 import { useHousehold } from '@/hooks/useHousehold';
-import { features } from '@/config/features';
 import { ReportDetailSheet } from './ReportDetailSheet';
 import { readDraft } from '@/hooks/useFormDraft';
 import { ReportFormSheet, reportDraftKey } from './ReportFormSheet';
@@ -29,6 +29,15 @@ export default function MaintenancePage() {
   });
   const [editing, setEditing] = useState<MaintenanceReport | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
+
+  // /maintenance?new=1 (PWA shortcut "Reportar daño") opens the new report form
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    if (params.get('new') !== '1') return;
+    setEditing(null);
+    setFormOpen(true);
+    setParams({}, { replace: true });
+  }, [params, setParams]);
 
   const isOpen = (r: MaintenanceReport) => r.status === 'open' || r.status === 'in_progress';
   const open = h.snap.reports.filter(isOpen).sort((a, b) => PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] || b.created_at.localeCompare(a.created_at));
@@ -95,7 +104,7 @@ export default function MaintenancePage() {
                             {r.photo_paths.length}
                           </span>
                         )}
-                        {features.finances && cost > 0 && <span className="tabular">{h.money(cost)}</span>}
+                        {h.modules.finances && cost > 0 && <span className="tabular">{h.money(cost)}</span>}
                       </div>
                     </div>
                     <ChevronRight className="mt-2 h-4 w-4 shrink-0 text-subtle" aria-hidden />

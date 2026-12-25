@@ -13,7 +13,7 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
           <Icon className="h-6 w-6" />
         </span>
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-[28px]">{title}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-title">{title}</h1>
           {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
         </div>
       </div>

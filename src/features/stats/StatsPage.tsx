@@ -8,11 +8,11 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { EmptyState, ProgressBar } from '@/components/ui/Feedback';
 import { addDays, addMonths, startOfMonth, startOfWeek, todayISO } from '@/domain/dates';
+import { doneCountByMember } from '@/domain/adhoc';
+import { FairnessCard } from './FairnessCard';
 import { choreCompliance, participationByMember, spendingByCategory, spendingByMonth } from '@/domain/stats';
 import { useHousehold } from '@/hooks/useHousehold';
-import { paletteOf } from '@/lib/palette';
 import { cn } from '@/lib/cn';
-import { features } from '@/config/features';
 
 export default function StatsPage() {
   const { t } = useTranslation();
@@ -30,10 +30,11 @@ export default function StatsPage() {
   const total6 = monthly.reduce((s, m) => s + m.total, 0);
   const monthsWithData = monthly.filter((m) => m.total > 0).length;
 
-  const hasFinance = features.finances && recentExpenses.length > 0;
+  const hasFinance = h.modules.finances && recentExpenses.length > 0;
   const hasChores = recentAssignments.length > 0;
   const shortMonth = (m: string) => new Intl.DateTimeFormat(h.intl, { month: 'short', timeZone: 'UTC' }).format(new Date(`${m}-01T00:00:00Z`));
 
+  const adhocDone = doneCountByMember(h.snap.adhoc ?? [], eightWeeksAgo, today, h.snap.apartment.timezone || 'America/Bogota');
   const perMemberChores = h.snap.members
     .filter((m) => m.left_at === null || recentAssignments.some((a) => a.assignee_id === m.user_id))
     .map((m) => ({ member: m, c: choreCompliance(recentAssignments.filter((a) => a.assignee_id === m.user_id), today) }));
@@ -50,22 +51,19 @@ export default function StatsPage() {
           {hasFinance && (
             <>
               <Card className="lg:col-span-2">
-                <CardHeader
-                  title={t('stats.spendingByMonth')}
-                  action={
-                    <div className="flex gap-6 text-right">
-                      <div>
-                        <p className="text-xs text-muted">{t('stats.total6m')}</p>
-                        <p className="tabular font-semibold">{h.money(total6)}</p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-muted">{t('stats.avgMonth')}</p>
-                        <p className="tabular font-semibold">{h.money(monthsWithData ? Math.round(total6 / monthsWithData) : 0)}</p>
-                      </div>
-                    </div>
-                  }
-                />
+                <CardHeader title={t('stats.spendingByMonth')} />
                 <CardBody>
+                  {/* totals under the title (beside it they cut the title on a phone) */}
+                  <div className="mb-4 flex flex-wrap gap-x-8 gap-y-2">
+                    <div>
+                      <p className="text-xs text-muted">{t('stats.total6m')}</p>
+                      <p className="tabular text-lg font-semibold">{h.money(total6)}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted">{t('stats.avgMonth')}</p>
+                      <p className="tabular text-lg font-semibold">{h.money(monthsWithData ? Math.round(total6 / monthsWithData) : 0)}</p>
+                    </div>
+                  </div>
                   <ColumnChart caption={t('stats.spendingByMonth')} data={monthly.map((m) => ({ key: m.month, label: shortMonth(m.month), value: m.total }))} format={h.money} />
                 </CardBody>
               </Card>
@@ -76,7 +74,6 @@ export default function StatsPage() {
                     caption={t('stats.spendingByCategory')}
                     data={byCategory.map((c) => ({ key: c.categoryId ?? 'none', label: c.categoryId ? (h.categoryById.get(c.categoryId)?.name ?? '—') : t('common.noCategory'), value: c.total }))}
                     format={h.money}
-                    marker={(key) => <span className={cn('h-2 w-2 shrink-0 rounded-full', paletteOf(h.categoryById.get(key)?.color).dot)} aria-hidden />}
                   />
                 </CardBody>
               </Card>
@@ -110,18 +107,21 @@ export default function StatsPage() {
                         <span className="min-w-0 flex-1 truncate font-medium">{h.fullNameOf(member.user_id)}</span>
                         <span className="tabular text-xs text-muted">
                           {c.done}/{c.due} · {Math.round(c.rate * 100)}%
+                          {adhocDone.get(member.user_id) ? ` · ${t('stats.adhocDone', { count: adhocDone.get(member.user_id) })}` : ''}
                         </span>
                       </div>
-                      <ProgressBar tone="accent" completion value={c.rate} />
+                      <ProgressBar tone="accent" label={h.fullNameOf(member.user_id)} completion value={c.rate} />
                     </li>
                   ))}
                 </ul>
               </CardBody>
             </Card>
           )}
+          {hasChores && <FairnessCard h={h} />}
           <Card className={cn(!hasChores && 'lg:col-span-2')}>
             <CardHeader title={t('stats.activity')} />
-            <CardBody className="max-h-[480px] overflow-y-auto">
+            {/* scrolls on its own: reachable with the keyboard too */}
+            <CardBody className="max-h-[480px] overflow-y-auto" tabIndex={0} role="region" aria-label={t('stats.activity')}>
               <ActivityFeed h={h} items={h.snap.activity} limit={60} />
             </CardBody>
           </Card>

@@ -1,64 +1,24 @@
-import { useEffect, useState } from 'react';
-import { ImageOff, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { useState } from 'react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { ActivityFeed } from '@/components/shared/ActivityFeed';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
-import { Spinner } from '@/components/ui/Feedback';
 import { Select } from '@/components/ui/Field';
 import { Sheet } from '@/components/ui/Sheet';
 import { formatDate } from '@/domain/dates';
 import type { MaintenanceReport } from '@/domain/types';
 import type { Household } from '@/hooks/useHousehold';
-import { features } from '@/config/features';
-import { useAuth } from '@/providers/AuthProvider';
 import { useToast } from '@/providers/ToastProvider';
 import { addReportPhotos, MAX_PHOTOS } from './photos';
+import { Photo } from './Photo';
 import { PhotoButtons } from './PhotoPicker';
 import { PRIORITY_TONE, STATUS_TONE } from './tones';
 import { STATUSES } from './ReportFormSheet';
+import { Discussion } from '@/features/social/Discussion';
 
-
-function Photo({ path, onRemove, canRemove }: { path: string; onRemove: () => void; canRemove: boolean }) {
-  const { t } = useTranslation();
-  const { repo } = useAuth();
-  const [url, setUrl] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    repo
-      .photoUrl(path)
-      .then((u) => alive && setUrl(u))
-      .catch(() => alive && setFailed(true));
-    return () => {
-      alive = false;
-    };
-  }, [repo, path]);
-  return (
-    <div className="group relative aspect-square overflow-hidden rounded-xl bg-sunken">
-      {url ? (
-        <a href={url} target="_blank" rel="noreferrer">
-          <img src={url} alt="" className="h-full w-full object-cover" loading="lazy" />
-        </a>
-      ) : failed ? (
-        <div className="grid h-full place-items-center text-subtle" title={t('errors.photo_unavailable')}>
-          <ImageOff className="h-5 w-5" />
-        </div>
-      ) : (
-        <div className="grid h-full place-items-center">
-          <Spinner />
-        </div>
-      )}
-      {canRemove && (
-        <button type="button" onClick={onRemove} className="absolute right-1.5 top-1.5 grid h-7 w-7 place-items-center rounded-full bg-black/60 text-white" aria-label={t('maintenance.removePhoto')}>
-          <X className="h-4 w-4" />
-        </button>
-      )}
-    </div>
-  );
-}
 
 export function ReportDetailSheet({ h, report, onClose, onEdit }: { h: Household; report: MaintenanceReport | null; onClose: () => void; onEdit: (r: MaintenanceReport) => void }) {
   const { t } = useTranslation();
@@ -162,7 +122,7 @@ export function ReportDetailSheet({ h, report, onClose, onEdit }: { h: Household
           {h.mode === 'demo' && <p className="mt-2 text-xs text-subtle">{t('demo.photosNote')}</p>}
         </section>
 
-        {features.finances && (
+        {h.modules.finances && (
         <section>
           <div className="mb-2 flex items-center justify-between">
             <h3 className="text-sm font-semibold">
@@ -182,7 +142,7 @@ export function ReportDetailSheet({ h, report, onClose, onEdit }: { h: Household
                   <span className="min-w-0 truncate">
                     {e.description}
                     <span className="ml-2 text-xs text-muted">
-                      {formatDate(e.spent_on, h.intl)} · {t('finances.paidByName', { name: h.nameOf(e.paid_by) })}
+                      {formatDate(e.spent_on, h.intl)} · {e.paid_by === h.userId ? t('finances.youPaid') : t('finances.paidByName', { name: h.nameOf(e.paid_by) })}
                     </span>
                   </span>
                   <span className="tabular font-medium">{h.money(e.amount)}</span>
@@ -192,6 +152,8 @@ export function ReportDetailSheet({ h, report, onClose, onEdit }: { h: Household
           )}
         </section>
         )}
+
+        <Discussion h={h} entity="report" id={report.id} />
 
         <section>
           <h3 className="mb-2 text-sm font-semibold">{t('maintenance.history')}</h3>

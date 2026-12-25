@@ -4,7 +4,7 @@ import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
 const controlBase =
-  'w-full rounded-xl border bg-surface px-3.5 text-[15px] text-ink placeholder:text-subtle transition-colors focus:outline-none focus:ring-4 disabled:opacity-60';
+  'w-full rounded-xl border bg-surface px-3.5 text-md text-ink placeholder:text-subtle transition-colors focus:outline-none focus:ring-4 disabled:opacity-60';
 const controlOk = 'border-line focus:border-brand-500 focus:ring-brand-500/15';
 const controlError = 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/15';
 
@@ -84,7 +84,7 @@ export function Toggle({ checked, onChange, label, description, disabled }: { ch
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className={cn(
-          'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50',
+          'touch-target inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50',
           checked ? 'bg-brand-600 dark:bg-brand-500' : 'bg-line',
         )}
       >
