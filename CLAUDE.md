@@ -22,6 +22,8 @@ programador experto: explica cada cambio en español sencillo y en pocas líneas
 9. Trabajar en una rama y abrir un Pull Request; no subir directo a main sin mi aprobación.
 10. Si hay un cambio visible para los roomies: entrada al tope de src/config/changelog.ts (es y en)
     y subir la versión en package.json.
+11. Nunca agregar líneas `Co-Authored-By` (ni mencionar IAs) en mensajes de commit ni en créditos visibles;
+    los créditos de RoomieHub son únicamente «SPC Labs (Sebastián Prieto)».
 
 ## Cómo responderme
 - Primero 2 líneas de qué vas a hacer; luego hazlo; al final, resumen de máximo 5 líneas:
