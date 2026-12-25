@@ -18,7 +18,7 @@ export function activeOrder(h: Household) {
  */
 export async function regenerateFromThisWeek(repo: Repository, h: Household, chore: Chore, opts: { dropPending: boolean }) {
   if (chore.frequency === 'once') return scheduleOneOff(repo, h, chore, opts);
-  const week = startOfWeek(todayISO());
+  const week = startOfWeek(todayISO(new Date(), h.tz));
   if (opts.dropPending) await repo.deletePendingAssignments(h.snap.apartment.id, week, { choreId: chore.id, onwards: true });
   if (!h.snap.rotation.auto_generate) return;
   const kept = h.snap.assignments.filter((a) => a.chore_id === chore.id && !(a.week_start >= week && a.status === 'pending'));
@@ -92,7 +92,7 @@ export async function archiveChore(repo: Repository, h: Household, chore: Chore)
     return 'deleted';
   }
   await repo.updateChore(chore.id, { archived_at: new Date().toISOString(), active: false });
-  await repo.deletePendingAssignments(h.snap.apartment.id, startOfWeek(todayISO()), { choreId: chore.id, onwards: true, includeSkipped: true });
+  await repo.deletePendingAssignments(h.snap.apartment.id, startOfWeek(todayISO(new Date(), h.tz)), { choreId: chore.id, onwards: true, includeSkipped: true });
   return 'archived';
 }
 
@@ -108,7 +108,7 @@ export function isLiveTurn(a: { chore_id: string }, choreById: ReadonlyMap<strin
  */
 export async function toggleAssignment(h: Household, a: ChoreAssignment, t: (key: string) => string) {
   const done = a.status === 'done';
-  const week = startOfWeek(todayISO());
+  const week = startOfWeek(todayISO(new Date(), h.tz));
   const lastOfMyWeek =
     !done &&
     a.assignee_id === h.userId &&
@@ -134,7 +134,7 @@ export async function applyAbsences(repo: Repository, h: Household, absences: re
       const chore = choreById.get(id);
       return chore ? choreMemberOrder(chore, order) : order;
     },
-    today: todayISO(),
+    today: todayISO(new Date(), h.tz),
   });
   if (changes.length) {
     await repo.reassignAssignments(changes);
@@ -159,7 +159,7 @@ function orderForChore(h: Household) {
  * The absence of mine that is waiting for "give back the covered turns?": it ended in the last
  * 30 days, nobody settled it, the household uses compensation and someone did cover a turn.
  */
-export function pendingCompensation(h: Household, today: string = todayISO()) {
+export function pendingCompensation(h: Household, today: string = todayISO(new Date(), h.tz)) {
   if (!h.snap.rotation.compensate_absences) return null;
   const absence = (h.snap.absences ?? [])
     .filter((a) => a.user_id === h.userId && !a.settled_at && a.ends_on < today && a.ends_on >= addDays(today, -30))
@@ -172,7 +172,7 @@ export function pendingCompensation(h: Household, today: string = todayISO()) {
 /** Give back the covered turns (or, with `giveBack` false, just close the question). */
 export async function settleCompensation(repo: Repository, h: Household, absence: MemberAbsence, giveBack: boolean): Promise<number> {
   const changes = giveBack
-    ? planCompensation({ absence, assignments: h.snap.assignments, chores: h.snap.chores, absences: h.snap.absences, orderFor: orderForChore(h), today: todayISO() }).changes
+    ? planCompensation({ absence, assignments: h.snap.assignments, chores: h.snap.chores, absences: h.snap.absences, orderFor: orderForChore(h), today: todayISO(new Date(), h.tz) }).changes
     : [];
   await repo.settleAbsence(absence.id, changes);
   return changes.length;
@@ -190,6 +190,6 @@ export function previewAbsence(h: Household, absence: AbsenceRange): number {
       const chore = choreById.get(id);
       return chore ? choreMemberOrder(chore, order) : order;
     },
-    today: todayISO(),
+    today: todayISO(new Date(), h.tz),
   }).length;
 }

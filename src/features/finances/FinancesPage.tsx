@@ -36,7 +36,7 @@ export default function FinancesPage() {
   const confirm = useConfirm();
   const [params, setParams] = useSearchParams();
   const [tab, setTab] = useState<Tab>('expenses');
-  const [month, setMonth] = useState(() => monthKey(todayISO()));
+  const [month, setMonth] = useState(() => monthKey(todayISO(new Date(), h.tz)));
   const [expenseOpen, setExpenseOpen] = useState(false);
   const [editing, setEditing] = useState<Expense | null>(null);
   const [draft, setDraft] = useState<ExpenseDraft | undefined>();
@@ -63,9 +63,9 @@ export default function FinancesPage() {
   const transfers = useMemo(() => suggestSettlements(balances), [balances]);
   const months = useMemo(() => {
     const set = new Set(h.snap.expenses.map((e) => monthKey(e.spent_on)));
-    set.add(monthKey(todayISO()));
+    set.add(monthKey(todayISO(new Date(), h.tz)));
     return [...set].sort().reverse();
-  }, [h.snap.expenses]);
+  }, [h.snap.expenses, h.tz]);
   const shown = month === 'all' ? h.snap.expenses : expensesInMonth(h.snap.expenses, month);
   const shownIds = new Set(shown.map((e) => e.id));
   const monthTotal = shown.reduce((s, e) => s + e.amount, 0);

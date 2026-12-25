@@ -23,10 +23,10 @@ export function SettlementFormSheet({ h, open, onClose, suggestion }: { h: House
       fromUser: suggestion?.from ?? h.userId,
       toUser: suggestion?.to ?? other,
       amount: suggestion ? formatAmountPlain(suggestion.amount, h.intl) : '',
-      settledOn: todayISO(),
+      settledOn: todayISO(new Date(), h.tz),
       note: '',
     });
-  }, [open, suggestion, reset, h.userId, h.orderedMembers, h.intl]);
+  }, [open, suggestion, reset, h.userId, h.orderedMembers, h.intl, h.tz]);
 
   const onSubmit = handleSubmit(async (v) => {
     const r = await h.run(

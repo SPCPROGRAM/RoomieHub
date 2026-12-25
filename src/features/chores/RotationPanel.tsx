@@ -18,7 +18,7 @@ export function RotationPanel({ h, viewedWeek }: { h: Household; viewedWeek: str
   const { rotation } = h.snap;
   const activeIds = new Set(h.activeMembers.map((m) => m.user_id));
   const order = h.orderedMembers.map((m) => m.user_id);
-  const currentWeek = startOfWeek(todayISO());
+  const currentWeek = startOfWeek(todayISO(new Date(), h.tz));
 
   const move = (index: number, delta: number) => {
     const next = [...order];

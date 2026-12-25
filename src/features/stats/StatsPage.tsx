@@ -17,7 +17,7 @@ import { cn } from '@/lib/cn';
 export default function StatsPage() {
   const { t } = useTranslation();
   const h = useHousehold();
-  const today = todayISO();
+  const today = todayISO(new Date(), h.tz);
   const sixMonthsFrom = addMonths(startOfMonth(today), -5);
   const recentExpenses = useMemo(() => h.snap.expenses.filter((e) => e.spent_on >= sixMonthsFrom), [h.snap.expenses, sixMonthsFrom]);
   const monthly = spendingByMonth(h.snap.expenses, today, 6);

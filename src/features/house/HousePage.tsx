@@ -122,7 +122,7 @@ function NoteRow({ h, note, onEdit }: { h: Household; note: HouseNote; onEdit: (
 export default function HousePage() {
   const { t } = useTranslation();
   const h = useHousehold();
-  const today = todayISO();
+  const today = todayISO(new Date(), h.tz);
   const [editing, setEditing] = useState<HouseNote | null>(null);
   const [formKind, setFormKind] = useState<HouseNoteKind>('notice');
   const [open, setOpen] = useState(false);

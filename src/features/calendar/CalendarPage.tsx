@@ -40,7 +40,7 @@ export default function CalendarPage() {
   const { t } = useTranslation();
   const h = useHousehold();
   const confirm = useConfirm();
-  const today = todayISO();
+  const today = todayISO(new Date(), h.tz);
   const [view, setView] = useState<'month' | 'week'>('month');
   const [cursor, setCursor] = useState(today);
   const [selected, setSelected] = useState(today);

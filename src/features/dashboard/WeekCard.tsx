@@ -12,7 +12,7 @@ import { householdFairness, myDebts } from '@/features/stats/fairness';
  */
 export function WeekCard({ h }: { h: Household }) {
   const { t } = useTranslation();
-  const today = todayISO();
+  const today = todayISO(new Date(), h.tz);
   const wd = isoWeekday(today);
   const showWeek = wd === 7 || wd === 1;
   const week = wd === 1 ? addDays(startOfWeek(today), -7) : startOfWeek(today);

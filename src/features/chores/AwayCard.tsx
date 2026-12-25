@@ -20,7 +20,7 @@ export function AwayCard({ h, compact = false }: { h: Household; compact?: boole
   const { t } = useTranslation();
   const confirm = useConfirm();
   const [open, setOpen] = useState(false);
-  const today = todayISO();
+  const today = todayISO(new Date(), h.tz);
   const list = activeAbsences(h.snap.absences, today).filter((a) => h.activeMembers.some((m) => m.user_id === a.user_id));
   const comp = pendingCompensation(h, today);
   const [settling, setSettling] = useState<'give' | 'skip' | null>(null);

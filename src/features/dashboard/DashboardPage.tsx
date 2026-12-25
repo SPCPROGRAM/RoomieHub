@@ -66,7 +66,7 @@ function ViewAll({ to }: { to: string }) {
 /** Current notices from the house board (pinned first); nothing when there are none. */
 function HouseNotices({ h }: { h: Household }) {
   const { t } = useTranslation();
-  const notices = homeNotices(h.snap.notes, todayISO());
+  const notices = homeNotices(h.snap.notes, todayISO(new Date(), h.tz));
   if (notices.length === 0) return null;
   return (
     <section data-section="house" className="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-4 dark:border-amber-500/25 dark:from-amber-500/10 dark:to-transparent">
@@ -120,7 +120,7 @@ function Hero({
   dayLabel: (d: string) => string;
 }) {
   const { t } = useTranslation();
-  const today = todayISO();
+  const today = todayISO(new Date(), h.tz);
   const counted = myTasks.filter((x) => x.status !== 'cancelled' && x.status !== 'not_done');
   const done = mine.filter((a) => a.status === 'done').length + counted.filter((x) => x.status === 'done').length;
   const total = mine.length + counted.length;
@@ -266,7 +266,7 @@ function MyTasksToday({ h, today, late }: { h: Household; today: AdhocTask[]; la
 export default function DashboardPage() {
   const { t } = useTranslation();
   const h = useHousehold();
-  const today = todayISO();
+  const today = todayISO(new Date(), h.tz);
   const week = startOfWeek(today);
   const choreById = useMemo(() => new Map(h.snap.chores.map((c) => [c.id, c])), [h.snap.chores]);
 

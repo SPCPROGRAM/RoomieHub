@@ -52,7 +52,7 @@ export function ChoreFormSheet({
   const frequency = values.frequency;
   const mode = values.rotationMode;
   const isOnce = frequency === 'once';
-  const today = todayISO();
+  const today = todayISO(new Date(), h.tz);
   const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
@@ -64,7 +64,7 @@ export function ChoreFormSheet({
       description: chore?.description ?? '',
       categoryId: chore?.category_id ?? '',
       frequency: chore?.frequency ?? (once ? 'once' : 'daily'),
-      dueOn: chore?.due_on ?? todayISO(),
+      dueOn: chore?.due_on ?? today,
       scheduleDays: (chore?.schedule_days?.length ? chore.schedule_days : [1, 3, 5]).map(String),
       rotationMode: chore?.rotation_mode ?? (once ? 'fixed' : 'per_occurrence'),
       fixedAssigneeId: chore?.fixed_assignee_id ?? (once ? h.userId : ''),
@@ -73,7 +73,7 @@ export function ChoreFormSheet({
       effort: String(chore?.effort ?? (once ? 1 : 2)),
       checklist: (chore?.checklist ?? []).join('\n'),
     });
-  }, [open, chore, reset, initialKind, h.userId]);
+  }, [open, chore, reset, initialKind, h.userId, today]);
 
   /** Switch a new chore between "repeats" and "just once". */
   const setKind = (kind: 'recurring' | 'once') => {
@@ -149,7 +149,7 @@ export function ChoreFormSheet({
       absences: h.snap.absences,
       apartmentId: h.snap.apartment.id,
       // a one-off task is previewed in the week of its date
-      weekStart: startOfWeek(input.due_on ?? todayISO()),
+      weekStart: startOfWeek(input.due_on ?? today),
       chores: [draft],
       rotation: { ...h.snap.rotation, member_order: activeOrder(h) },
       existing: [],

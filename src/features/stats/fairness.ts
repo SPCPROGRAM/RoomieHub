@@ -9,7 +9,7 @@ export function fairnessSettings(h: Household) {
 }
 
 /** Load, favors and (optionally) streaks over the household's window, for the active members. */
-export function householdFairness(h: Household, today = todayISO()) {
+export function householdFairness(h: Household, today = todayISO(new Date(), h.tz)) {
   const { weeks, threshold, streaks } = fairnessSettings(h);
   const from = addDays(startOfWeek(today), -7 * (weeks - 1));
   const memberIds = h.activeMembers.map((m) => m.user_id);

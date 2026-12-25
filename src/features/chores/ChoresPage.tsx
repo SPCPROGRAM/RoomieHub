@@ -38,7 +38,8 @@ export default function ChoresPage() {
   const confirm = useConfirm();
   const [tab, setTab] = useState<Tab>('week');
   const [scope, setScope] = useState<'mine' | 'all'>('all');
-  const [week, setWeek] = useState(() => startOfWeek(todayISO()));
+  const today = todayISO(new Date(), h.tz);
+  const [week, setWeek] = useState(() => startOfWeek(today));
   const [editing, setEditing] = useState<Chore | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [formKind, setFormKind] = useState<'recurring' | 'once'>('recurring');
@@ -53,7 +54,7 @@ export default function ChoresPage() {
     if (params.get('mine') === '1') {
       setTab('week');
       setScope('mine');
-      setWeek(startOfWeek(todayISO()));
+      setWeek(startOfWeek(todayISO(new Date(), h.tz)));
       setParams({}, { replace: true });
       return;
     }
@@ -64,7 +65,7 @@ export default function ChoresPage() {
       setFormOpen(true);
       setParams({}, { replace: true });
     }
-  }, [params, setParams]);
+  }, [params, setParams, h.tz]);
 
   const choreById = useMemo(() => new Map(h.snap.chores.map((c) => [c.id, c])), [h.snap.chores]);
   const liveChores = h.snap.chores.filter((c) => c.archived_at === null);
@@ -72,7 +73,7 @@ export default function ChoresPage() {
   const inCatalogSearch = (c: Chore) => matchesQuery(catalogQuery, [c.title, c.description]);
   const allRecurring = liveChores.filter((c) => c.frequency !== 'once');
   const recurring = allRecurring.filter(inCatalogSearch);
-  const allOneOffs = liveChores.filter((c) => c.frequency === 'once' && visibleOneOff(c, h.snap.assignments));
+  const allOneOffs = liveChores.filter((c) => c.frequency === 'once' && visibleOneOff(c, h.snap.assignments, today));
   const oneOffs = allOneOffs.filter(inCatalogSearch).sort((a, b) => (a.due_on ?? '').localeCompare(b.due_on ?? ''));
   const turnOfChore = new Map(h.snap.assignments.map((a) => [a.chore_id, a]));
   const weekRows = useMemo(
@@ -90,7 +91,7 @@ export default function ChoresPage() {
     // a fixed-person chore repeats on purpose
     return c?.archived_at === null && c.rotation_mode !== 'fixed';
   });
-  const currentWeek = startOfWeek(todayISO());
+  const currentWeek = startOfWeek(today);
   const doneCount = allWeekRows.filter((a) => a.status === 'done').length;
 
   const openForm = (chore: Chore | null, kind: 'recurring' | 'once' = 'recurring') => {
@@ -263,7 +264,7 @@ export default function ChoresPage() {
             {oneOffs.map((c) => {
               const turn = turnOfChore.get(c.id);
               const done = turn?.status === 'done';
-              const late = !done && (c.due_on ?? '') < todayISO();
+              const late = !done && (c.due_on ?? '') < today;
               const who = turn?.assignee_id ?? c.fixed_assignee_id;
               const m = who ? h.memberById.get(who) : undefined;
               return (
@@ -273,7 +274,7 @@ export default function ChoresPage() {
                     <div className="min-w-0 flex-1">
                       <p className={done ? 'truncate font-semibold text-muted line-through' : 'truncate font-semibold'}>{c.title}</p>
                       <p className="text-xs text-muted">
-                        {t('chores.once.forWhen', { name: h.nameOf(who), date: formatDate(c.due_on ?? todayISO(), h.intl, { weekday: 'short', day: 'numeric', month: 'short' }) })}
+                        {t('chores.once.forWhen', { name: h.nameOf(who), date: formatDate(c.due_on ?? today, h.intl, { weekday: 'short', day: 'numeric', month: 'short' }) })}
                       </p>
                     </div>
                     {done ? (

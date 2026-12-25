@@ -671,7 +671,8 @@ export class DemoRepository implements Repository {
     this.requireMember(apartmentId);
     this.requireModule(apartmentId, 'finances');
     this.checkRecurring(apartmentId, input);
-    const today = todayISO();
+    const tz = this.db.apartments.find((a) => a.id === apartmentId)?.timezone ?? DEFAULT_TIMEZONE;
+    const today = dateInZone(new Date(), tz);
     if (input.anchor_on < addDays(today, -31)) throw new AppError('invalid_start');
     const ts = nowIso();
     (this.db.recurring ??= []).push({ id: newId(), apartment_id: apartmentId, ...input, cycles: 0, next_on: input.anchor_on, paused: false, created_by: this.uid(), created_at: ts, updated_at: ts });
@@ -685,7 +686,8 @@ export class DemoRepository implements Repository {
     const next = { ...r, ...patch };
     this.checkRecurring(r.apartment_id, next);
     if (next.anchor_on !== r.anchor_on || next.frequency !== r.frequency) {
-      if (next.anchor_on < todayISO()) throw new AppError('invalid_start');
+      const tz = this.db.apartments.find((a) => a.id === r.apartment_id)?.timezone ?? DEFAULT_TIMEZONE;
+      if (next.anchor_on < dateInZone(new Date(), tz)) throw new AppError('invalid_start');
       Object.assign(next, { cycles: 0, next_on: next.anchor_on });
     }
     Object.assign(r, next, { updated_at: nowIso() });
@@ -924,7 +926,8 @@ export class DemoRepository implements Repository {
     const me = this.uid();
     if (a.status !== 'pending') throw new AppError('not_pending');
     if (a.assignee_id === me) throw new AppError('own_turn');
-    const today = todayISO();
+    const tz = this.db.apartments.find((apt) => apt.id === a.apartment_id)?.timezone ?? DEFAULT_TIMEZONE;
+    const today = dateInZone(new Date(), tz);
     const nudges = (this.db.nudges ??= []);
     if (nudges.some((n) => n.assignment_id === a.id && n.sent_on === today)) return 'already' as const;
     nudges.push({ id: newId(), apartment_id: a.apartment_id, assignment_id: a.id, sent_by: me, sent_to: a.assignee_id, sent_on: today, created_at: nowIso() });

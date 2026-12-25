@@ -14,10 +14,9 @@ export function toISODate(d: Date): ISODate {
   return d.toISOString().slice(0, 10);
 }
 
-/** Today's calendar date in the user's local time zone. */
-export function todayISO(now: Date = new Date()): ISODate {
-  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 10);
+/** Today's calendar date in the apartment's time zone (America/Bogota by default). */
+export function todayISO(now: Date = new Date(), timeZone: string = DEFAULT_TIMEZONE): ISODate {
+  return dateInZone(now, timeZone || DEFAULT_TIMEZONE);
 }
 
 export function addDays(d: ISODate, days: number): ISODate {
@@ -70,9 +69,9 @@ export function weekDays(weekStart: ISODate): ISODate[] {
   return Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 }
 
-/** Local calendar date of an ISO timestamp. */
-export function dateOfTimestamp(ts: string): ISODate {
-  return todayISO(new Date(ts));
+/** Calendar date of an ISO timestamp in the apartment's time zone (America/Bogota by default). */
+export function dateOfTimestamp(ts: string, timeZone: string = DEFAULT_TIMEZONE): ISODate {
+  return dateInZone(ts, timeZone || DEFAULT_TIMEZONE);
 }
 
 export function formatDate(d: ISODate, locale: string, opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }): string {

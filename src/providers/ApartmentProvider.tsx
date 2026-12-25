@@ -1,5 +1,5 @@
 ﻿import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { startOfWeek, todayISO } from '@/domain/dates';
+import { dateInZone, DEFAULT_TIMEZONE, startOfWeek } from '@/domain/dates';
 import { generateWeekAssignments } from '@/domain/rotation';
 import { modulesOf } from '@/domain/modules';
 import { features } from '@/config/features';
@@ -138,7 +138,7 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
   const ensureCurrentWeek = useCallback(
     async (snap: Snapshot): Promise<boolean> => {
       if (!snap.rotation.auto_generate) return false;
-      const week = startOfWeek(todayISO());
+      const week = startOfWeek(dateInZone(new Date(), snap.apartment.timezone || DEFAULT_TIMEZONE));
       const key = `${snap.apartment.id}#${week}`;
       // the key guards against generating twice in parallel; it is dropped again if the insert fails
       if (generatedFor.current.has(key)) return false;
@@ -172,7 +172,7 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
   const ensureRecurring = useCallback(
     async (snap: Snapshot): Promise<boolean> => {
       if (!modulesOf(snap.apartment, features).finances || !(snap.recurring ?? []).some((r) => !r.paused)) return false;
-      const key = `${snap.apartment.id}#${todayISO()}`;
+      const key = `${snap.apartment.id}#${dateInZone(new Date(), snap.apartment.timezone || DEFAULT_TIMEZONE)}`;
       if (recurringFor.current.has(key)) return false;
       recurringFor.current.add(key);
       try {
@@ -207,7 +207,7 @@ export function ApartmentProvider({ children }: { children: ReactNode }) {
       if (await ensureCurrentWeek(snap)) {
         snap = await repo.loadSnapshot(apartmentId);
         // the new week may start with someone away: tell whoever covers (sent once per turn)
-        const today = todayISO();
+        const today = dateInZone(new Date(), snap.apartment.timezone || DEFAULT_TIMEZONE);
         const covers = snap.assignments.filter(
           (a) => a.week_start === startOfWeek(today) && a.status === 'pending' && a.swapped_at === null && a.assignee_id !== a.original_assignee_id && a.due_date >= today,
         );

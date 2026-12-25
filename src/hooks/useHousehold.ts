@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { DEFAULT_TIMEZONE } from '@/domain/dates';
 import { formatMoney } from '@/domain/money';
 import type { CategoryScope, Member, Snapshot, UUID } from '@/domain/types';
 import { useApartment } from '@/providers/ApartmentProvider';
@@ -19,6 +20,7 @@ export function useHousehold() {
   const { t } = useTranslation();
   if (!snapshot || !user) throw new Error('useHousehold requires a loaded apartment');
   const snap: Snapshot = snapshot;
+  const tz = snap.apartment.timezone || DEFAULT_TIMEZONE;
 
   const memberById = useMemo(() => new Map(snap.members.map((m) => [m.user_id, m])), [snap.members]);
   const activeMembers = useMemo(() => snap.members.filter((m) => m.left_at === null), [snap.members]);
@@ -52,6 +54,7 @@ export function useHousehold() {
 
   return {
     snap,
+    tz,
     userId: user.id,
     me,
     isOwner: me?.role === 'owner',

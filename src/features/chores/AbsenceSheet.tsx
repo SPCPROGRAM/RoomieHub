@@ -20,7 +20,7 @@ function thisWeekend(today: string): [string, string] {
 export function AbsenceSheet({ h, open, onClose }: { h: Household; open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const toast = useToast();
-  const today = todayISO();
+  const today = todayISO(new Date(), h.tz);
   const [userId, setUserId] = useState(h.userId);
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(addDays(today, 6));

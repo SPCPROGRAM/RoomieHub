@@ -41,10 +41,10 @@ export function ReportFormSheet({ h, open, onClose, report, onCreated }: { h: Ho
       location: report?.location ?? '',
       priority: report?.priority ?? 'medium',
       status: report?.status ?? 'open',
-      occurredOn: report?.occurred_on ?? todayISO(),
+      occurredOn: report?.occurred_on ?? todayISO(new Date(), h.tz),
       responsibleId: report?.responsible_id ?? '',
     });
-  }, [open, report, reset, draftKey]);
+  }, [open, report, reset, draftKey, h.tz]);
 
   const cancel = () => {
     if (!report) clearDraft(draftKey);

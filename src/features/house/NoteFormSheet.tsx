@@ -21,7 +21,7 @@ export function canEditNote(h: Household, note: HouseNote) {
 export function NoteFormSheet({ h, open, onClose, note, initialKind = 'notice' }: { h: Household; open: boolean; onClose: () => void; note: HouseNote | null; initialKind?: HouseNoteKind }) {
   const { t } = useTranslation();
   const confirm = useConfirm();
-  const today = todayISO();
+  const today = todayISO(new Date(), h.tz);
   const [kind, setKind] = useState<HouseNoteKind>(initialKind);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');

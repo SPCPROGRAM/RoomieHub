@@ -53,7 +53,7 @@ export function AssignmentRow({
   const [menu, setMenu] = useState(false);
   const [menuUp, setMenuUp] = useState(false);
   const [justDone, setJustDone] = useState(false);
-  const today = todayISO();
+  const today = todayISO(new Date(), h.tz);
   const status = displayStatus(assignment, today);
   const dueToday = status === 'pending' && assignment.due_date === today;
   const member = h.memberById.get(assignment.assignee_id);

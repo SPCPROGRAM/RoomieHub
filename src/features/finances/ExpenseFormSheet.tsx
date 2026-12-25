@@ -59,7 +59,7 @@ export function ExpenseFormSheet({ h, open, onClose, expense, draft }: { h: Hous
       description: expense?.description ?? draft?.description ?? '',
       amount: expense ? formatAmountPlain(expense.amount, h.intl) : draft?.amount ? formatAmountPlain(draft.amount, h.intl) : '',
       paidBy: expense?.paid_by ?? h.userId,
-      spentOn: expense?.spent_on ?? todayISO(),
+      spentOn: expense?.spent_on ?? todayISO(new Date(), h.tz),
       categoryId: expense?.category_id ?? draft?.categoryId ?? '',
       participants: ordered,
       notes: expense?.notes ?? '',
@@ -70,7 +70,7 @@ export function ExpenseFormSheet({ h, open, onClose, expense, draft }: { h: Hous
     setWeights(expense ? Object.fromEntries(h.snap.shares.filter((s) => s.expense_id === expense.id).map((s) => [s.user_id, showWeight(m, s.weight, h.intl)])) : {});
     setReceipt(expense?.receipt_path ?? null);
     setSplitError(null);
-  }, [open, expense, draft, reset, h.snap.shares, h.snap.members, h.orderedMembers, h.userId, h.intl]);
+  }, [open, expense, draft, reset, h.snap.shares, h.snap.members, h.orderedMembers, h.userId, h.intl, h.tz]);
 
   const amount = parseMoneyInput(watch('amount') ?? '');
   const participants = watch('participants') ?? [];
