@@ -33,7 +33,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  DEPLOYMENT_URL: https://roomiehub-qbvkkri9b-roomie-hub.vercel.app
+  DEPLOYMENT_URL: https://roomiehub-9opc2wl1h-roomie-hub.vercel.app
   PUBLIC_URL: https://roomiehub-drab.vercel.app
   RELEASE_TAG: v0.7.0-beta
   RELEASE_TITLE: 'RoomieHub v0.7.0-beta'
