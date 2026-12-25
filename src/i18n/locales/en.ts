@@ -7,8 +7,6 @@ const en: Shape<typeof es> = {
     title: 'About the app',
     version: 'Version {{version}}',
     madeBy: 'Product, design, development and programming',
-    coDeveloper: 'Developed together with',
-    coDeveloperNote: 'Built as a team: {{author}} led the product and actively took part in design, development and programming; Claude (Anthropic) collaborated on programming, testing and deployment.',
     github: 'GitHub profile',
     credits: 'RoomieHub was created by {{author}} to organize a shared home.',
     betaNote: 'You are using a beta version: there may be bugs. If you find one, tell {{author}}.',

@@ -12,10 +12,8 @@ export interface Release {
 }
 
 export const CREDITS = {
-  author: 'Skain_Dev',
-  realName: 'Sebastian Prieto',
+  author: 'SPC Labs (Sebastián Prieto)',
   github: 'https://github.com/SPCPROGRAM',
-  coDeveloper: 'Claude (Anthropic)',
 };
 
 export const CHANGELOG: Release[] = [
