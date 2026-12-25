@@ -30,4 +30,5 @@ programador experto: explica cada cambio en español sencillo y en pocas líneas
 ## Cómo responderme
 - Primero 2 líneas de qué vas a hacer; luego hazlo; al final, resumen de máximo 5 líneas:
   qué cambió, en qué archivos y cómo lo pruebo yo en el celular.
+- Incluye siempre un apartado corto de **Explicación sencilla** (en palabras cotidianas, sin jerga).
 - Si algo es riesgoso o ambiguo, pregúntame en lugar de adivinar.
