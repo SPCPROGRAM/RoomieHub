@@ -1,5 +1,13 @@
 import '@testing-library/jest-dom/vitest';
-import { afterEach } from 'vitest';
+import { afterEach, beforeAll } from 'vitest';
+
+beforeAll(async () => {
+  if (typeof window !== 'undefined') {
+    const { i18nReady, loadAppLocale } = await import('@/i18n');
+    await i18nReady;
+    await Promise.all([loadAppLocale('es'), loadAppLocale('en')]);
+  }
+});
 
 // jsdom lacks matchMedia; components read it for the theme and responsive layout.
 if (typeof window !== 'undefined' && !window.matchMedia) {

@@ -7,9 +7,9 @@ import { LanguageSwitch, ThemeSwitch } from '@/components/layout/PreferenceContr
 export function AuthLayout({ title, subtitle, children, footer }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode }) {
   const { t } = useTranslation();
   const features = [
-    { icon: ListChecks, text: t('chores.subtitle') },
-    { icon: Wallet, text: t('finances.subtitle') },
-    { icon: CalendarDays, text: t('calendar.subtitle') },
+    { icon: ListChecks, text: t('auth.highlights.chores') },
+    { icon: Wallet, text: t('auth.highlights.finances') },
+    { icon: CalendarDays, text: t('auth.highlights.calendar') },
   ];
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">

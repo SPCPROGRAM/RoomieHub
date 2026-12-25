@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { AlertTriangle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { EmptyState, Spinner } from '@/components/ui/Feedback';
+import { hasAppLocale, loadAppLocale } from '@/i18n';
 import { useApartment } from '@/providers/ApartmentProvider';
 import { useAuth } from '@/providers/AuthProvider';
 import type { Modules } from '@/domain/modules';
@@ -42,9 +43,26 @@ export function RequireGuest({ children }: { children?: ReactNode }) {
 
 /** Requires an apartment with its data loaded; otherwise sends the user to onboarding. */
 export function RequireApartment({ children }: { children?: ReactNode }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { apartmentsLoaded, apartmentId, snapshot, status, refresh } = useApartment();
-  if (!apartmentsLoaded) return <FullScreenLoader />;
+  const [localeReady, setLocaleReady] = useState(() => hasAppLocale(i18n.language));
+
+  useEffect(() => {
+    if (hasAppLocale(i18n.language)) {
+      setLocaleReady(true);
+      return;
+    }
+    let alive = true;
+    setLocaleReady(false);
+    void loadAppLocale(i18n.language).finally(() => {
+      if (alive) setLocaleReady(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [i18n.language]);
+
+  if (!apartmentsLoaded || !localeReady) return <FullScreenLoader />;
   if (!apartmentId) return <Navigate to="/onboarding" replace />;
   if (status === 'error' && !snapshot) {
     return (

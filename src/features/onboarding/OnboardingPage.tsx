@@ -68,7 +68,7 @@ export function OnboardingPage() {
         </div>
       </div>
       <div className="mx-auto mt-12 max-w-4xl">
-        <h1 className="text-3xl font-semibold tracking-tight">{profile ? t('dashboard.greeting', { name: profile.display_name }) : t('onboarding.title')}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">{profile ? t('onboarding.greeting', { name: profile.display_name }) : t('onboarding.title')}</h1>
         <p className="mt-2 text-muted">{t('onboarding.subtitle')}</p>
         {apartments.length > 0 && (
           <Button variant="ghost" className="mt-3 -ml-3" onClick={() => navigate('/')}>

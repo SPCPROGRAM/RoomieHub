@@ -1,6 +1,4 @@
-import { useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { useState, type FormEvent } from 'react';
 import { Info } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -8,33 +6,52 @@ import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Feedback';
 import { Field, Input } from '@/components/ui/Field';
 import { env } from '@/config/env';
-import { loginSchema, type LoginValues } from '@/domain/schemas';
 import { useAuth } from '@/providers/AuthProvider';
-import { SupabaseRepository } from '@/services/supabaseRepository';
 import { toErrorCode } from '@/services/errors';
 import { AuthLayout } from './AuthLayout';
 import { DemoEntry } from './DemoEntry';
 
+// Plain validation on /login avoids downloading react-hook-form + zod (~37 KB gzip) and the
+// Supabase SDK (~56 KB gzip) before the sign-in screen can paint (see docs/QUALITY.md).
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export function LoginPage() {
   const { t } = useTranslation();
   const { repo } = useAuth();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { register, handleSubmit, formState } = useForm<LoginValues>({ resolver: zodResolver(loginSchema), defaultValues: { email: '', password: '' } });
 
-  const onSubmit = handleSubmit(async (values) => {
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const trimmedEmail = email.trim();
+    const nextErrors: { email?: string; password?: string } = {};
+    if (!EMAIL_RE.test(trimmedEmail)) nextErrors.email = 'validation.email';
+    if (password.length === 0) nextErrors.password = 'validation.required';
+    setFieldErrors(nextErrors);
+    if (nextErrors.email || nextErrors.password) return;
+
     setError(null);
+    setSubmitting(true);
     try {
       // the login form always talks to the real backend, even if a demo session was active before
-      const target = repo.mode === 'supabase' ? repo : new SupabaseRepository();
-      await target.signIn(values.email, values.password);
+      const target =
+        repo.mode === 'supabase'
+          ? repo
+          : new (await import('@/services/supabaseRepository')).SupabaseRepository();
+      await target.signIn(trimmedEmail, password);
       if (repo.mode !== 'supabase') {
         localStorage.removeItem('rh.mode');
         window.location.assign('/');
       }
-    } catch (e) {
-      setError(t(`errors.${toErrorCode(e)}`, { defaultValue: t('errors.generic') }));
+    } catch (err) {
+      setError(t(`errors.${toErrorCode(err)}`, { defaultValue: t('errors.generic') }));
+    } finally {
+      setSubmitting(false);
     }
-  });
+  };
 
   return (
     <AuthLayout
@@ -60,20 +77,45 @@ export function LoginPage() {
         </div>
       ) : (
         <>
-          <form onSubmit={onSubmit} noValidate className="space-y-4">
+          <form onSubmit={(e) => void onSubmit(e)} noValidate className="space-y-4">
             {error && <Alert tone="danger">{error}</Alert>}
-            <Field label={t('auth.email')} error={formState.errors.email?.message}>
-              {(p) => <Input {...p} type="email" autoComplete="email" inputMode="email" {...register('email')} />}
+            <Field label={t('auth.email')} error={fieldErrors.email}>
+              {(p) => (
+                <Input
+                  {...p}
+                  type="email"
+                  name="email"
+                  autoComplete="email"
+                  inputMode="email"
+                  value={email}
+                  onChange={(ev) => {
+                    setEmail(ev.target.value);
+                    if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }));
+                  }}
+                />
+              )}
             </Field>
-            <Field label={t('auth.password')} error={formState.errors.password?.message}>
-              {(p) => <Input {...p} type="password" autoComplete="current-password" {...register('password')} />}
+            <Field label={t('auth.password')} error={fieldErrors.password}>
+              {(p) => (
+                <Input
+                  {...p}
+                  type="password"
+                  name="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(ev) => {
+                    setPassword(ev.target.value);
+                    if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                  }}
+                />
+              )}
             </Field>
             <div className="flex justify-end">
               <Link to="/forgot-password" className="text-sm font-medium text-brand-700 hover:underline dark:text-brand-300">
                 {t('auth.forgot')}
               </Link>
             </div>
-            <Button type="submit" size="lg" block loading={formState.isSubmitting}>
+            <Button type="submit" size="lg" block loading={submitting}>
               {t('auth.login')}
             </Button>
           </form>

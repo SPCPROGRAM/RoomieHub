@@ -1,7 +1,7 @@
 import i18n, { type BackendModule } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import type { Locale } from '@/domain/types';
-import es from './locales/es';
+import esCore from './locales/esCore';
 
 export const LANGUAGE_KEY = 'rh.lang';
 
@@ -21,14 +21,66 @@ export function intlLocale(lang: string): string {
   return lang === 'en' ? 'en-US' : 'es-CO';
 }
 
-/** Spanish ships with the app (it is also the fallback); English is fetched only when used. */
+const loadedCore = new Set<Locale>(['es']);
+const loadedApp = new Set<Locale>();
+const pendingApp = new Map<Locale, Promise<void>>();
+let appRequested = false;
+
+const normalizeLang = (lng?: string): Locale => (lng?.startsWith('en') ? 'en' : 'es');
+
+/** True once the authenticated household strings for `lng` are merged into i18next. */
+export function hasAppLocale(lng?: string): boolean {
+  const lang = normalizeLang(lng ?? i18n.language);
+  return loadedCore.has(lang) && loadedApp.has(lang);
+}
+
+/**
+ * Load the authenticated app strings (`es.ts` or `en.ts`) on demand, keeping the initial `/login`
+ * download light (v0.8). Idempotent and safe to call in parallel with data loading.
+ */
+export function loadAppLocale(lng?: string): Promise<void> {
+  appRequested = true;
+  const lang = normalizeLang(lng ?? i18n.language);
+  if (hasAppLocale(lang)) return Promise.resolve();
+  const existing = pendingApp.get(lang);
+  if (existing) return existing;
+  const task = (
+    lang === 'en'
+      ? Promise.all([loadedCore.has('en') ? Promise.resolve(null) : import('./locales/enCore'), import('./locales/en')]).then(([core, app]) => {
+          if (core) {
+            i18n.addResourceBundle('en', 'translation', core.default, true, true);
+            loadedCore.add('en');
+          }
+          i18n.addResourceBundle('en', 'translation', app.default, true, true);
+          loadedApp.add('en');
+        })
+      : import('./locales/es').then((m) => {
+          i18n.addResourceBundle('es', 'translation', m.default, true, true);
+          loadedApp.add('es');
+        })
+  ).finally(() => {
+    pendingApp.delete(lang);
+  });
+  pendingApp.set(lang, task);
+  return task;
+}
+
+/** Only Spanish core strings ship with the initial bundle; English core and app bundles load on demand. */
 const lazyLocales: BackendModule = {
   type: 'backend',
   init: () => undefined,
   read: (lng, _ns, done) => {
     if (lng !== 'en') return done(null, {});
-    import('./locales/en').then(
-      (m) => done(null, m.default),
+    Promise.all([import('./locales/enCore'), appRequested ? import('./locales/en') : Promise.resolve(null)]).then(
+      ([core, app]) => {
+        loadedCore.add('en');
+        if (app) {
+          loadedApp.add('en');
+          done(null, { ...core.default, ...app.default });
+        } else {
+          done(null, core.default);
+        }
+      },
       (e: Error) => done(e, null),
     );
   },
@@ -39,8 +91,8 @@ export const i18nReady = i18n
   .use(lazyLocales)
   .use(initReactI18next)
   .init({
-    resources: { es: { translation: es } },
-    // Spanish is bundled; any other language goes through the backend above
+    resources: { es: { translation: esCore } },
+    // Spanish core is bundled; English and household sections load on demand
     partialBundledLanguages: true,
     lng: detectLocale(),
     fallbackLng: 'es',
@@ -50,6 +102,7 @@ export const i18nReady = i18n
 
 i18n.on('languageChanged', (lng) => {
   if (typeof document !== 'undefined') document.documentElement.lang = lng;
+  if (appRequested) void loadAppLocale(lng);
 });
 
 export default i18n;
