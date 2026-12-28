@@ -53,6 +53,23 @@ export const CHANGELOG: Release[] = [
     },
   },
   {
+    version: '0.6.1',
+    date: '2026-12-28',
+    channel: 'beta',
+    changes: {
+      es: [
+        'Modo «Solo en casa» y «Apto vacío»: cuando todos los demás están fuera de viaje, la app te avisa hasta qué día quedas solo (o si nadie está en casa) y te deja omitir o restaurar los turnos de esos días con un toque.',
+        'En los días en que estás solo, los turnos muestran «Solo en casa» en lugar de «Cubre a …» y ya no generan deuda en «Compensar al volver».',
+        'Sin avisos falsos de repetición por viajes, sin opciones de intercambio ni ofrecimiento cuando no hay nadie más en casa y etiqueta «Fuera» junto a los roomies ausentes en la carga semanal.',
+      ],
+      en: [
+        '“Home alone” and “Empty house” mode: when everyone else is away, the app tells you until when you are on your own (or when nobody is home) and lets you skip or restore those days’ turns in one tap.',
+        'On home-alone days, turns show “Home alone” instead of “Covers for …” and no longer count as debt in “Make up for covered turns”.',
+        'No false repetition alerts caused by trips, swap/offer actions hidden when nobody else is home, and an “Away” tag next to absent roomies in the weekly workload card.',
+      ],
+    },
+  },
+  {
     version: '0.6.0',
     date: '2026-12-25',
     channel: 'beta',

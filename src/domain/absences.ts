@@ -1,3 +1,4 @@
+import { addDays } from './dates';
 import type { Chore, ChoreAssignment, ISODate, MemberAbsence, UUID } from './types';
 
 /**
@@ -13,6 +14,80 @@ export type AbsenceRange = Pick<MemberAbsence, 'user_id' | 'starts_on' | 'ends_o
 
 export function isAway(absences: readonly AbsenceRange[] | undefined, userId: UUID, date: ISODate): boolean {
   return (absences ?? []).some((a) => a.user_id === userId && a.starts_on <= date && date <= a.ends_on);
+}
+
+/** Active members who are NOT away on `date`. */
+export function presentMembersOn(memberIds: readonly UUID[], absences: readonly AbsenceRange[] | undefined, date: ISODate): UUID[] {
+  return memberIds.filter((id) => !isAway(absences, id, date));
+}
+
+/** True when a multi-person apartment has only 1 active member at home on `date`. */
+export function isSoloOn(memberIds: readonly UUID[], absences: readonly AbsenceRange[] | undefined, date: ISODate): boolean {
+  return memberIds.length > 1 && presentMembersOn(memberIds, absences, date).length === 1;
+}
+
+/** True when every active member of the apartment is away on `date`. */
+export function isEmptyHouseOn(memberIds: readonly UUID[], absences: readonly AbsenceRange[] | undefined, date: ISODate): boolean {
+  return memberIds.length > 0 && presentMembersOn(memberIds, absences, date).length === 0;
+}
+
+export type HouseOccupancy =
+  | { kind: 'normal' }
+  | { kind: 'solo'; userId: UUID; endsOn: ISODate }
+  | { kind: 'empty'; endsOn: ISODate };
+
+/**
+ * Current occupancy state of the house starting at `today`, plus the last consecutive day it holds.
+ * Walks day-by-day so back-to-back or overlapping absences are handled seamlessly.
+ */
+export function houseOccupancyFrom(
+  memberIds: readonly UUID[],
+  absences: readonly AbsenceRange[] | undefined,
+  today: ISODate,
+  maxDays = 365,
+): HouseOccupancy {
+  if (memberIds.length === 0) return { kind: 'normal' };
+  const present = presentMembersOn(memberIds, absences, today);
+  if (present.length === 0) {
+    let endsOn = today;
+    for (let i = 1; i <= maxDays; i++) {
+      const next = addDays(today, i);
+      if (presentMembersOn(memberIds, absences, next).length !== 0) break;
+      endsOn = next;
+    }
+    return { kind: 'empty', endsOn };
+  }
+  if (memberIds.length > 1 && present.length === 1) {
+    const sole = present[0]!;
+    let endsOn = today;
+    for (let i = 1; i <= maxDays; i++) {
+      const next = addDays(today, i);
+      const nextPresent = presentMembersOn(memberIds, absences, next);
+      if (nextPresent.length !== 1 || nextPresent[0] !== sole) break;
+      endsOn = next;
+    }
+    return { kind: 'solo', userId: sole, endsOn };
+  }
+  return { kind: 'normal' };
+}
+
+/**
+ * Whether `userId` should be flagged as away when viewing `weekStart`:
+ * - in the current week (containing `today`): away today;
+ * - in any other week: away all 7 days of that week.
+ */
+export function isAwayInWeek(
+  absences: readonly AbsenceRange[] | undefined,
+  userId: UUID,
+  weekStart: ISODate,
+  today: ISODate,
+): boolean {
+  const weekEnd = addDays(weekStart, 6);
+  if (today >= weekStart && today <= weekEnd) return isAway(absences, userId, today);
+  for (let i = 0; i < 7; i++) {
+    if (!isAway(absences, userId, addDays(weekStart, i))) return false;
+  }
+  return true;
 }
 
 /** The absence covering `date` for that person, if any (the one ending last). */
@@ -36,8 +111,16 @@ export function coverFor(order: readonly UUID[], absentId: UUID, date: ISODate, 
   return null;
 }
 
-/** Turns of `absentId` that someone else actually did while they were away (covers, not swaps). */
-export function coveredTurns(assignments: readonly ChoreAssignment[], absence: AbsenceRange): ChoreAssignment[] {
+/**
+ * Turns of `absentId` that someone else actually did while they were away (covers, not swaps).
+ * When `absences` and `memberIds` are provided, turns done on days when the helper was home alone
+ * are excluded (solo days are not coverage debt).
+ */
+export function coveredTurns(
+  assignments: readonly ChoreAssignment[],
+  absence: AbsenceRange,
+  opts?: { absences?: readonly AbsenceRange[]; memberIds?: readonly UUID[] },
+): ChoreAssignment[] {
   return assignments.filter(
     (a) =>
       a.original_assignee_id === absence.user_id &&
@@ -45,7 +128,8 @@ export function coveredTurns(assignments: readonly ChoreAssignment[], absence: A
       a.swapped_at === null &&
       a.status === 'done' &&
       a.due_date >= absence.starts_on &&
-      a.due_date <= absence.ends_on,
+      a.due_date <= absence.ends_on &&
+      !(opts?.memberIds && opts.absences && isSoloOn(opts.memberIds, opts.absences, a.due_date)),
   );
 }
 
@@ -69,12 +153,13 @@ export function planCompensation(params: {
   absences: readonly AbsenceRange[] | undefined;
   orderFor: (choreId: UUID) => readonly UUID[];
   today: ISODate;
+  memberIds?: readonly UUID[];
 }): CompensationPlan {
-  const { absence, assignments, chores, absences, orderFor, today } = params;
+  const { absence, assignments, chores, absences, orderFor, today, memberIds } = params;
   const back = absence.user_id;
   const live = new Set(chores.filter((c) => c.archived_at === null).map((c) => c.id));
   const counts = new Map<UUID, number>();
-  for (const a of coveredTurns(assignments, absence)) counts.set(a.assignee_id, (counts.get(a.assignee_id) ?? 0) + 1);
+  for (const a of coveredTurns(assignments, absence, { absences, memberIds })) counts.set(a.assignee_id, (counts.get(a.assignee_id) ?? 0) + 1);
 
   const changes: { id: UUID; assignee_id: UUID }[] = [];
   for (const [helper, count] of counts) {

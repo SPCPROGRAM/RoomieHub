@@ -1,4 +1,4 @@
-import { coverFor, isAway, type AbsenceRange } from './absences';
+import { coverFor, isAway, isEmptyHouseOn, isSoloOn, type AbsenceRange } from './absences';
 import { addDays, dateOfTimestamp, diffWeeks, isoWeekday, startOfWeek } from './dates';
 import type { Chore, ChoreAssignment, ChoreFrequency, ISODate, NewAssignment, RotationSettings, UUID } from './types';
 
@@ -170,10 +170,19 @@ export interface Repetition {
  * someone left), looking at the latest cycles. Daily/twice-weekly chores are judged by the
  * person who had the first occurrence of each week.
  */
-export function detectRepetitions(assignments: readonly ChoreAssignment[], threshold: number): Repetition[] {
+export function detectRepetitions(
+  assignments: readonly ChoreAssignment[],
+  threshold: number,
+  opts?: { absences?: readonly AbsenceRange[]; memberIds?: readonly UUID[] },
+): Repetition[] {
   const byChore = new Map<UUID, Map<string, UUID>>();
   for (const a of assignments) {
     if (a.occurrence !== 0 || a.status === 'skipped') continue;
+    // ignore turns reassigned due to absences or while someone was home alone / house empty
+    if (opts?.absences?.length) {
+      if (a.assignee_id !== a.original_assignee_id && a.swapped_at === null && isAway(opts.absences, a.original_assignee_id, a.due_date)) continue;
+      if (opts.memberIds && (isSoloOn(opts.memberIds, opts.absences, a.due_date) || isEmptyHouseOn(opts.memberIds, opts.absences, a.due_date))) continue;
+    }
     let weeks = byChore.get(a.chore_id);
     if (!weeks) byChore.set(a.chore_id, (weeks = new Map()));
     weeks.set(a.week_start, a.assignee_id);
