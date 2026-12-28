@@ -5,7 +5,7 @@ import { Alert } from '@/components/ui/Feedback';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Sheet } from '@/components/ui/Sheet';
-import { isAway } from '@/domain/absences';
+import { isAway, isEmptyHouseOn, isSoloOn } from '@/domain/absences';
 import { formatDate } from '@/domain/dates';
 import { checklistProgress } from '@/domain/social';
 import type { Chore, ChoreAssignment } from '@/domain/types';
@@ -35,6 +35,8 @@ export function TurnDetailSheet({ h, assignment, chore, onClose }: { h: Househol
   const completion = h.snap.completions.find((c) => c.assignment_id === a.id);
   const myCompletion = completion?.completed_by === h.userId;
   const imAway = isAway(h.snap.absences, h.userId, a.due_date);
+  const memberIds = h.activeMembers.map((m) => m.user_id);
+  const noRoomieHome = isSoloOn(memberIds, h.snap.absences, a.due_date) || isEmptyHouseOn(memberIds, h.snap.absences, a.due_date);
   const firstName = (id: string) => h.fullNameOf(id).replace(/\s*\(.*\)$/, '');
 
   const offer = (value: boolean) =>
@@ -85,7 +87,7 @@ export function TurnDetailSheet({ h, assignment, chore, onClose }: { h: Househol
               >
                 {imAway ? t('turn.offeredAway', { name: firstName(a.assignee_id) }) : t('turn.offeredBy', { name: firstName(a.assignee_id) })}
               </Alert>
-            ) : mine ? (
+            ) : mine && (offered || !noRoomieHome) ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line px-3 py-2.5">
                 <p className="text-sm text-muted">{offered ? t('turn.youOffered') : t('turn.offerHint')}</p>
                 <Button size="sm" variant={offered ? 'secondary' : 'soft'} icon={<Hand className="h-4 w-4" />} disabled={!h.canWrite} onClick={() => void offer(!offered)}>

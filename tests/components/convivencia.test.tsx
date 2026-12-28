@@ -110,4 +110,44 @@ describe('convivencia (v0.6)', () => {
     await waitFor(() => expect(screen.queryByText(/te cubrió 1 turno/)).toBeNull());
     expect(db.absences!.at(-1)!.settled_at).toBeTruthy();
   });
+
+  it('home-alone mode: shows banner, Solo badge, hides swap, and skips/restores solo turns', async () => {
+    const user = userEvent.setup();
+    const { repo } = await renderApp('/chores');
+    await screen.findByRole('heading', { level: 1, name: 'Tareas y obligaciones' });
+    const today = todayISO();
+    const endsOn = addDays(today, 6);
+    const db = dbOf(repo);
+
+    // Every roomie except Valentina is away for 7 days
+    const others = db.members.filter((m) => m.left_at === null && m.user_id !== VALENTINA.id);
+    for (const m of others) {
+      await repo.addAbsence(DEMO_APARTMENT_ID, { user_id: m.user_id, starts_on: today, ends_on: endsOn, note: null });
+    }
+    for (const a of db.assignments) {
+      if (a.status === 'pending' && a.due_date >= today && a.due_date <= endsOn && a.assignee_id !== VALENTINA.id) {
+        a.assignee_id = VALENTINA.id;
+      }
+    }
+    await user.click(screen.getByRole('tab', { name: 'Rotación' }));
+    await user.click(screen.getByRole('tab', { name: 'Esta semana' }));
+
+    expect(await screen.findByText(/Estás solo en casa hasta el/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Cubre a /)).toBeNull();
+    expect(screen.getAllByText('Solo en casa').length).toBeGreaterThan(0);
+
+    const soloRow = screen.getAllByText('Solo en casa')[0]!.closest('li')!;
+    await user.click(within(soloRow).getByRole('button', { name: 'Acciones' }));
+    expect(screen.queryByRole('menuitem', { name: 'Intercambiar turno' })).toBeNull();
+    await user.click(within(soloRow).getByRole('button', { name: 'Acciones' }));
+
+    const skipBtn = screen.getByRole('button', { name: /Omitir .* de estos días/ });
+    await user.click(skipBtn);
+    const confirmDialog = await screen.findByRole('dialog', { name: '¿Omitir los turnos de estos días?' });
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Confirmar' }));
+
+    const restoreBtn = await screen.findByRole('button', { name: /Restaurar .* omitid/ });
+    await user.click(restoreBtn);
+    expect(await screen.findByRole('button', { name: /Omitir .* de estos días/ })).toBeInTheDocument();
+  });
 });

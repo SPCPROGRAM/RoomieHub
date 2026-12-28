@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { AlertTriangle, CalendarCheck, Check, ChevronLeft, ChevronRight, ListChecks, Pause, Pencil, Play, Plus, Search, Trash2 } from 'lucide-react';
+import { AlertTriangle, CalendarCheck, Check, ChevronLeft, ChevronRight, ListChecks, Pause, Pencil, Plane, Play, Plus, Search, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { CategoryTag } from '@/components/shared/CategoryTag';
@@ -12,6 +12,7 @@ import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { Alert, EmptyState, ProgressBar } from '@/components/ui/Feedback';
 import { Input } from '@/components/ui/Field';
 import { Segmented } from '@/components/ui/Segmented';
+import { isAwayInWeek } from '@/domain/absences';
 import { addDays, formatDate, startOfWeek, todayISO } from '@/domain/dates';
 import { matchesQuery } from '@/domain/history';
 import { commentCounts } from '@/domain/social';
@@ -83,10 +84,11 @@ export default function ChoresPage() {
         .sort((a, b) => a.due_date.localeCompare(b.due_date) || (choreById.get(a.chore_id)?.title ?? '').localeCompare(choreById.get(b.chore_id)?.title ?? '')),
     [h.snap.assignments, week, scope, h.userId, choreById],
   );
+  const memberIds = h.activeMembers.map((m) => m.user_id);
   const allWeekRows = turnsForWeek(h.snap.assignments, week, choreById);
-  const workload = workloadByMember(allWeekRows, h.snap.chores, h.activeMembers.map((m) => m.user_id));
+  const workload = workloadByMember(allWeekRows, h.snap.chores, memberIds);
   const maxEffort = Math.max(1, ...[...workload.values()].map((w) => w.effort));
-  const repetitions = detectRepetitions(h.snap.assignments, h.snap.rotation.repetition_threshold).filter((r) => {
+  const repetitions = detectRepetitions(h.snap.assignments, h.snap.rotation.repetition_threshold, { absences: h.snap.absences, memberIds }).filter((r) => {
     const c = choreById.get(r.choreId);
     // a fixed-person chore repeats on purpose
     return c?.archived_at === null && c.rotation_mode !== 'fixed';
@@ -229,11 +231,18 @@ export default function ChoresPage() {
             <CardBody className="space-y-4">
               {h.orderedMembers.map((m) => {
                 const w = workload.get(m.user_id) ?? { assigned: 0, done: 0, effort: 0 };
+                const away = isAwayInWeek(h.snap.absences, m.user_id, week, today);
                 return (
                   <div key={m.user_id}>
                     <div className="mb-1.5 flex items-center gap-2 text-sm">
                       <Avatar name={m.profile.display_name} color={m.profile.avatar_color} size="xs" />
                       <span className="min-w-0 flex-1 truncate font-medium">{h.nameOf(m.user_id)}</span>
+                      {away && (
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-sky-50 px-1.5 py-0.5 text-2xs font-semibold text-sky-700 dark:bg-sky-500/10 dark:text-sky-300">
+                          <Plane className="h-3 w-3" aria-hidden />
+                          {t('away.badge')}
+                        </span>
+                      )}
                       <span className="tabular text-xs text-muted">
                         {w.done}/{w.assigned} · {t('chores.points', { count: w.effort })}
                       </span>

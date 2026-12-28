@@ -1,9 +1,10 @@
-import { ArrowLeftRight, BellRing, Check, HandHelping, ListChecks, MessageCircle, MoreVertical, PanelTopOpen, Pencil, Plane, Undo2 } from 'lucide-react';
+import { ArrowLeftRight, BellRing, Check, HandHelping, Home, ListChecks, MessageCircle, MoreVertical, PanelTopOpen, Pencil, Plane, Undo2 } from 'lucide-react';
 import { useRef, useState, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CategoryTag } from '@/components/shared/CategoryTag';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge, type Tone } from '@/components/ui/Badge';
+import { isEmptyHouseOn, isSoloOn } from '@/domain/absences';
 import { formatDate, todayISO } from '@/domain/dates';
 import { displayStatus, type DisplayStatus } from '@/domain/rotation';
 import { checklistProgress } from '@/domain/social';
@@ -59,8 +60,12 @@ export function AssignmentRow({
   const member = h.memberById.get(assignment.assignee_id);
   const done = assignment.status === 'done';
   const swapped = assignment.assignee_id !== assignment.original_assignee_id;
+  const memberIds = h.activeMembers.map((m) => m.user_id);
+  const soloDay = isSoloOn(memberIds, h.snap.absences, assignment.due_date);
+  const emptyDay = isEmptyHouseOn(memberIds, h.snap.absences, assignment.due_date);
   // remind someone else's pending turn, once a day (the server enforces it too)
-  const canNudge = assignment.status === 'pending' && assignment.assignee_id !== h.userId && chore?.archived_at === null;
+  const canNudge = assignment.status === 'pending' && assignment.assignee_id !== h.userId && chore?.archived_at === null && !emptyDay;
+  const canSwap = assignment.status === 'pending' && !soloDay && !emptyDay;
   const nudgedToday = (h.snap.nudges ?? []).some((n) => n.assignment_id === assignment.id && n.sent_on === today);
   const offered = assignment.status === 'pending' && !!assignment.offered_at;
   const steps = checklistProgress(chore?.checklist, assignment.checklist_done);
@@ -176,8 +181,18 @@ export function AssignmentRow({
         <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
           <CategoryTag category={chore?.category_id ? h.categoryById.get(chore.category_id) : null} />
           <span className="text-xs text-muted">{t('chores.due', { date: formatDate(assignment.due_date, h.intl, { weekday: 'short', day: 'numeric', month: 'short' }) })}</span>
-          {swapped && (assignment.swapped_at ? (
+          {emptyDay ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-2xs font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+              <Home className="h-3 w-3" aria-hidden />
+              {t('away.empty.badge')}
+            </span>
+          ) : swapped && (assignment.swapped_at ? (
             <span className="text-xs text-subtle">{t('chores.swappedFrom', { name: h.nameOf(assignment.original_assignee_id) })}</span>
+          ) : soloDay ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-2xs font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+              <Home className="h-3 w-3" aria-hidden />
+              {t('away.solo.badge')}
+            </span>
           ) : (
             <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-2xs font-semibold text-sky-700 dark:bg-sky-500/10 dark:text-sky-300">
               <Plane className="h-3 w-3" aria-hidden />
@@ -286,7 +301,7 @@ export function AssignmentRow({
                   {nudgedToday ? t('chores.nudge.done') : t('chores.nudge.action', { name: h.fullNameOf(assignment.assignee_id).replace(/\s*\(.*\)$/, '') })}
                 </button>
               )}
-              {assignment.status === 'pending' && (
+              {canSwap && (
                 <button
                   type="button"
                   role="menuitem"

@@ -165,17 +165,44 @@ export function pendingCompensation(h: Household, today: string = todayISO(new D
     .filter((a) => a.user_id === h.userId && !a.settled_at && a.ends_on < today && a.ends_on >= addDays(today, -30))
     .sort((a, b) => b.ends_on.localeCompare(a.ends_on))[0];
   if (!absence) return null;
-  const plan = planCompensation({ absence, assignments: h.snap.assignments, chores: h.snap.chores, absences: h.snap.absences, orderFor: orderForChore(h), today });
+  const memberIds = h.activeMembers.map((m) => m.user_id);
+  const plan = planCompensation({ absence, assignments: h.snap.assignments, chores: h.snap.chores, absences: h.snap.absences, orderFor: orderForChore(h), today, memberIds });
   return plan.coveredBy.length > 0 ? { absence, plan } : null;
 }
 
 /** Give back the covered turns (or, with `giveBack` false, just close the question). */
 export async function settleCompensation(repo: Repository, h: Household, absence: MemberAbsence, giveBack: boolean): Promise<number> {
+  const memberIds = h.activeMembers.map((m) => m.user_id);
   const changes = giveBack
-    ? planCompensation({ absence, assignments: h.snap.assignments, chores: h.snap.chores, absences: h.snap.absences, orderFor: orderForChore(h), today: todayISO(new Date(), h.tz) }).changes
+    ? planCompensation({ absence, assignments: h.snap.assignments, chores: h.snap.chores, absences: h.snap.absences, orderFor: orderForChore(h), today: todayISO(new Date(), h.tz), memberIds }).changes
     : [];
   await repo.settleAbsence(absence.id, changes);
   return changes.length;
+}
+
+/** Live turns in a date range (optionally for one assignee), split into pending and skipped. */
+export function turnsInWindow(
+  assignments: readonly ChoreAssignment[],
+  chores: readonly Pick<Chore, 'id' | 'archived_at'>[],
+  opts: { from: string; to: string; userId?: string },
+): { pending: ChoreAssignment[]; skipped: ChoreAssignment[] } {
+  const live = new Set(chores.filter((c) => c.archived_at === null).map((c) => c.id));
+  const pending: ChoreAssignment[] = [];
+  const skipped: ChoreAssignment[] = [];
+  for (const a of assignments) {
+    if (!live.has(a.chore_id)) continue;
+    if (a.due_date < opts.from || a.due_date > opts.to) continue;
+    if (opts.userId && a.assignee_id !== opts.userId) continue;
+    if (a.status === 'pending') pending.push(a);
+    else if (a.status === 'skipped') skipped.push(a);
+  }
+  return { pending, skipped };
+}
+
+/** Mark several turns as skipped (or restore them back to pending). */
+export async function setTurnsSkipped(repo: Repository, ids: readonly string[], skipped: boolean): Promise<number> {
+  for (const id of ids) await repo.setAssignmentSkipped(id, skipped);
+  return ids.length;
 }
 
 /** How many pending turns would move if this absence were added (for the form's preview). */
