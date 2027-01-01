@@ -72,6 +72,7 @@ const es = {
     whatsNew: '¿Qué hay de nuevo?',
     current: 'Actual',
     released: 'Publicada el {{date}}',
+    kind: { feature: 'Novedad', improvement: 'Mejora', fix: 'Bug · Solucionado' },
   },
   errorBoundary: {
     title: 'Esta pantalla tuvo un problema',

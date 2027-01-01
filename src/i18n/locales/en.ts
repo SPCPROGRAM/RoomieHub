@@ -76,6 +76,7 @@ const en: Shape<typeof es> = {
     whatsNew: "What's new?",
     current: 'Current',
     released: 'Released on {{date}}',
+    kind: { feature: 'New', improvement: 'Improved', fix: 'Bug · Fixed' },
   },
   errorBoundary: {
     title: 'This screen ran into a problem',

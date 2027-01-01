@@ -4,11 +4,28 @@
  * Write for the roomies: only changes they can notice. Fold quick follow-up fixes into the
  * release they belong to, and leave out internal fixes (permissions, credits, refactors).
  */
+export type ReleaseItemKind = 'feature' | 'improvement' | 'fix';
+
 export interface Release {
   version: string;
   date: string; // YYYY-MM-DD
   channel: 'beta' | 'stable';
+  /** Kind of each bullet (same index as `changes.es` / `changes.en`); defaults to 'feature'. */
+  kinds?: readonly ReleaseItemKind[];
   changes: { es: string[]; en: string[] };
+}
+
+export const RELEASE_KIND_PILL: Record<ReleaseItemKind, string> = {
+  feature: 'bg-emerald-500/12 text-emerald-700 ring-1 ring-inset ring-emerald-500/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-400/20',
+  improvement: 'bg-violet-500/12 text-violet-700 ring-1 ring-inset ring-violet-500/20 dark:bg-violet-500/15 dark:text-violet-300 dark:ring-violet-400/20',
+  fix: 'bg-sky-500/12 text-sky-700 ring-1 ring-inset ring-sky-500/20 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-sky-400/20',
+};
+
+export function releaseEntries(release: Release, language: 'es' | 'en'): { kind: ReleaseItemKind; text: string }[] {
+  return release.changes[language].map((text, i) => ({
+    kind: release.kinds?.[i] ?? 'feature',
+    text,
+  }));
 }
 
 export const CREDITS = {
@@ -21,6 +38,7 @@ export const CHANGELOG: Release[] = [
     version: '0.7.1',
     date: '2027-01-01',
     channel: 'beta',
+    kinds: ['feature', 'fix', 'improvement'],
     changes: {
       es: [
         'Favores más claros: toca «quién te debe turnos» en Inicio o en Estadísticas para ver exactamente qué tareas, qué fechas y por qué cuentan, y perdona uno o todos («Quedar a mano») con un toque.',
@@ -38,6 +56,7 @@ export const CHANGELOG: Release[] = [
     version: '0.7.0',
     date: '2026-12-31',
     channel: 'beta',
+    kinds: ['feature', 'feature', 'feature', 'feature', 'feature', 'feature', 'feature', 'feature', 'feature', 'improvement', 'improvement', 'improvement'],
     changes: {
       es: [
         'Ahora puedes marcar una tarea con hora exacta: con el botón «Marcar tarea» dices qué, cuándo y quién («Trapear hoy a las 6:00 p. m.»). Te llega un aviso a esa hora y, si cubre un turno de la semana, al marcarla hecha ese turno queda cerrado.',
@@ -73,6 +92,7 @@ export const CHANGELOG: Release[] = [
     version: '0.6.1',
     date: '2026-12-28',
     channel: 'beta',
+    kinds: ['feature', 'fix', 'fix'],
     changes: {
       es: [
         'Modo «Solo en casa» y «Apto vacío»: cuando todos los demás están fuera de viaje, la app te avisa hasta qué día quedas solo (o si nadie está en casa) y te deja omitir o restaurar los turnos de esos días con un toque.',
@@ -90,6 +110,7 @@ export const CHANGELOG: Release[] = [
     version: '0.6.0',
     date: '2026-12-25',
     channel: 'beta',
+    kinds: ['feature', 'feature', 'feature', 'feature', 'feature', 'improvement', 'improvement'],
     changes: {
       es: [
         'Recordar a un roomie: en el menú ⋮ de un turno pendiente de otra persona, «Recordarle» le manda una notificación. Una vez por turno al día, para que no se vuelva cansón.',
@@ -115,6 +136,7 @@ export const CHANGELOG: Release[] = [
     version: '0.5.0',
     date: '2026-12-19',
     channel: 'beta',
+    kinds: ['feature', 'feature', 'improvement', 'improvement', 'improvement', 'improvement'],
     changes: {
       es: [
         'Fuera de casa: avisa cuándo no vas a estar y tus turnos pasan solos al siguiente roomie. Al volver recuperas los que sigan pendientes, y el turno muestra «Cubre a …».',
@@ -138,6 +160,7 @@ export const CHANGELOG: Release[] = [
     version: '0.4.0',
     date: '2026-12-12',
     channel: 'beta',
+    kinds: ['feature', 'feature', 'feature', 'improvement'],
     changes: {
       es: [
         'Más roomies: un apartamento puede tener hasta 20 integrantes. El administrador lo ajusta en Ajustes → Apartamento.',
@@ -157,6 +180,7 @@ export const CHANGELOG: Release[] = [
     version: '0.3',
     date: '2026-11-26',
     channel: 'beta',
+    kinds: ['feature', 'feature', 'improvement', 'improvement', 'feature', 'fix'],
     changes: {
       es: [
         'Nueva frecuencia «Días específicos», con atajo «Día por medio (L · X · V)».',
@@ -180,6 +204,7 @@ export const CHANGELOG: Release[] = [
     version: '0.2',
     date: '2026-11-25',
     channel: 'beta',
+    kinds: ['feature', 'feature', 'improvement', 'feature', 'improvement'],
     changes: {
       es: [
         'Notificaciones en el celular: tus tareas a las 7:00 a. m., un recordatorio a las 8:00 p. m. si algo sigue pendiente y un aviso cuando se reporta un daño. Se configuran en Ajustes.',
