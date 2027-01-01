@@ -175,6 +175,8 @@ export interface ChoreCompletion {
   note: string | null;
   /** Optional evidence photo (v0.7). */
   photo_path?: string | null;
+  /** Forgiven favor: still completed, but no longer counts as an owed turn (v0.7.1). */
+  forgiven_at?: ISODateTime | null;
 }
 
 export interface Expense {

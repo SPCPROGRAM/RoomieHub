@@ -52,10 +52,11 @@ describe('chores', () => {
     const user = userEvent.setup();
     await renderApp('/chores');
     await screen.findByRole('heading', { level: 1, name: 'Tareas y obligaciones' });
+    await user.click(screen.getByRole('tab', { name: 'Mías' }));
     const toggles = await screen.findAllByRole('button', { name: 'Marcar como hecha' });
     const before = toggles.length;
     await user.click(toggles[0]!);
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Marcar como hecha' }).length).toBe(before - 1));
+    await waitFor(() => expect(screen.queryAllByRole('button', { name: 'Marcar como hecha' }).length).toBe(before - 1));
     await user.click(screen.getAllByRole('button', { name: 'Desmarcar' })[0]!);
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Marcar como hecha' }).length).toBe(before));
   });

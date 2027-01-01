@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { AlertTriangle, CalendarCheck, Check, ChevronLeft, ChevronRight, ListChecks, Pause, Pencil, Plane, Play, Plus, Search, Trash2 } from 'lucide-react';
+import { AlertTriangle, CalendarCheck, Check, ChevronLeft, ChevronRight, HandHelping, ListChecks, Pause, Pencil, Plane, Play, Plus, Search, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { CategoryTag } from '@/components/shared/CategoryTag';
@@ -12,7 +12,7 @@ import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { Alert, EmptyState, ProgressBar } from '@/components/ui/Feedback';
 import { Input } from '@/components/ui/Field';
 import { Segmented } from '@/components/ui/Segmented';
-import { isAwayInWeek } from '@/domain/absences';
+import { isAway, isAwayInWeek } from '@/domain/absences';
 import { addDays, formatDate, startOfWeek, todayISO } from '@/domain/dates';
 import { matchesQuery } from '@/domain/history';
 import { commentCounts } from '@/domain/social';
@@ -95,6 +95,13 @@ export default function ChoresPage() {
   });
   const currentWeek = startOfWeek(today);
   const doneCount = allWeekRows.filter((a) => a.status === 'done').length;
+  const offeredByOthers = allWeekRows.filter(
+    (a) => a.status === 'pending' && !!a.offered_at && a.assignee_id !== h.userId && !isAway(h.snap.absences, h.userId, a.due_date),
+  );
+  const takeOffered = (a: ChoreAssignment) => {
+    const name = h.fullNameOf(a.offered_by ?? a.assignee_id).replace(/\s*\(.*\)$/, '');
+    return h.run((repo) => repo.takeAssignment(a.id), { success: t('turn.taken', { name }) });
+  };
 
   const openForm = (chore: Chore | null, kind: 'recurring' | 'once' = 'recurring') => {
     setEditing(chore);
@@ -166,6 +173,38 @@ export default function ChoresPage() {
             <div className="mb-4">
               <AwayCard h={h} />
             </div>
+            {offeredByOthers.length > 0 && (
+              <section
+                aria-label={t('turn.offeredBannerTitle')}
+                className="mb-4 rounded-2xl border border-violet-200 bg-violet-50/70 p-3.5 dark:border-violet-500/25 dark:bg-violet-500/10"
+              >
+                <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-violet-950 dark:text-violet-100">
+                  <HandHelping className="h-4 w-4 text-violet-600 dark:text-violet-300" aria-hidden />
+                  {t('turn.offeredBannerTitle')}
+                </p>
+                <div className="space-y-2">
+                  {offeredByOthers.map((a) => {
+                    const who = h.fullNameOf(a.assignee_id).replace(/\s*\(.*\)$/, '');
+                    return (
+                      <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/85 px-3 py-2 ring-1 ring-violet-100 dark:bg-white/5 dark:ring-violet-500/15">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium">
+                            {t('turn.offeredBannerItem', {
+                              name: who,
+                              chore: choreById.get(a.chore_id)?.title ?? '—',
+                              date: formatDate(a.due_date, h.intl, { weekday: 'short', day: 'numeric', month: 'short' }),
+                            })}
+                          </p>
+                        </div>
+                        <Button size="sm" variant="soft" disabled={!h.canWrite} onClick={() => void takeOffered(a)}>
+                          {t('turn.take')}
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-1">
                 <Button variant="ghost" size="icon" onClick={() => setWeek(addDays(week, -7))} aria-label={t('chores.previousWeek')}>

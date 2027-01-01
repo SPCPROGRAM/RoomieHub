@@ -39,7 +39,7 @@ export const queueStore = createQueueStore();
 export async function sendOp(repo: Repository, apartmentId: UUID, userId: UUID, op: OfflineOp, at: ISODateTime | null): Promise<void> {
   switch (op.kind) {
     case 'completeAssignment':
-      return repo.completeAssignment(apartmentId, op.assignmentId, null);
+      return repo.completeAssignment(apartmentId, op.assignmentId, null, op.completedBy);
     case 'uncompleteAssignment':
       return repo.uncompleteAssignment(op.assignmentId);
     case 'completeAdhoc':

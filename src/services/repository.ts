@@ -228,8 +228,10 @@ export interface Repository {
   deletePendingAssignments(apartmentId: UUID, weekStart: ISODate, opts?: { choreId?: UUID; onwards?: boolean; includeSkipped?: boolean }): Promise<void>;
   /** Permanently delete a chore and all of its turns (only used when it has no completed history). */
   deleteChore(id: UUID): Promise<void>;
-  completeAssignment(apartmentId: UUID, assignmentId: UUID, note: string | null): Promise<void>;
+  completeAssignment(apartmentId: UUID, assignmentId: UUID, note: string | null, completedBy?: UUID): Promise<void>;
   uncompleteAssignment(assignmentId: UUID): Promise<void>;
+  /** Mark one or more completed turns as forgiven so they no longer count as owed favors. */
+  forgiveFavors(assignmentIds: UUID[]): Promise<number>;
   setAssignmentSkipped(assignmentId: UUID, skipped: boolean): Promise<void>;
   swapAssignments(a: UUID, b: UUID): Promise<void>;
   /** Give pending turns to someone else (covering for an absent roomie, or handing them back). */

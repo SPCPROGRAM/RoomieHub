@@ -1,10 +1,11 @@
-import { ArrowLeftRight, BellRing, Check, HandHelping, Home, ListChecks, MessageCircle, MoreVertical, PanelTopOpen, Pencil, Plane, Undo2 } from 'lucide-react';
+import { ArrowLeftRight, BellRing, Check, Hand, HandHelping, Home, ListChecks, MessageCircle, MoreVertical, PanelTopOpen, Pencil, Plane, Undo2, UserCheck } from 'lucide-react';
 import { useRef, useState, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CategoryTag } from '@/components/shared/CategoryTag';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge, type Tone } from '@/components/ui/Badge';
-import { isEmptyHouseOn, isSoloOn } from '@/domain/absences';
+import { Sheet } from '@/components/ui/Sheet';
+import { isAway, isEmptyHouseOn, isSoloOn } from '@/domain/absences';
 import { formatDate, todayISO } from '@/domain/dates';
 import { displayStatus, type DisplayStatus } from '@/domain/rotation';
 import { checklistProgress } from '@/domain/social';
@@ -54,32 +55,58 @@ export function AssignmentRow({
   const [menu, setMenu] = useState(false);
   const [menuUp, setMenuUp] = useState(false);
   const [justDone, setJustDone] = useState(false);
+  const [whoDidItOpen, setWhoDidItOpen] = useState(false);
   const today = todayISO(new Date(), h.tz);
   const status = displayStatus(assignment, today);
   const dueToday = status === 'pending' && assignment.due_date === today;
   const member = h.memberById.get(assignment.assignee_id);
   const done = assignment.status === 'done';
+  const mine = assignment.assignee_id === h.userId;
   const swapped = assignment.assignee_id !== assignment.original_assignee_id;
   const memberIds = h.activeMembers.map((m) => m.user_id);
   const soloDay = isSoloOn(memberIds, h.snap.absences, assignment.due_date);
   const emptyDay = isEmptyHouseOn(memberIds, h.snap.absences, assignment.due_date);
+  const imAway = isAway(h.snap.absences, h.userId, assignment.due_date);
   // remind someone else's pending turn, once a day (the server enforces it too)
-  const canNudge = assignment.status === 'pending' && assignment.assignee_id !== h.userId && chore?.archived_at === null && !emptyDay;
+  const canNudge = assignment.status === 'pending' && !mine && chore?.archived_at === null && !emptyDay;
   const canSwap = assignment.status === 'pending' && !soloDay && !emptyDay;
   const nudgedToday = (h.snap.nudges ?? []).some((n) => n.assignment_id === assignment.id && n.sent_on === today);
   const offered = assignment.status === 'pending' && !!assignment.offered_at;
+  const canOffer = assignment.status === 'pending' && mine && chore?.archived_at === null && (offered || (!soloDay && !emptyDay));
+  const canTake = offered && !mine && !imAway && chore?.archived_at === null;
   const steps = checklistProgress(chore?.checklist, assignment.checklist_done);
+  const assigneeFirst = h.fullNameOf(assignment.assignee_id).replace(/\s*\(.*\)$/, '');
 
   const nudge = async () => {
-    const name = h.fullNameOf(assignment.assignee_id).replace(/\s*\(.*\)$/, '');
+    const name = assigneeFirst;
     await h.run((repo) => repo.nudgeAssignment(assignment.id), {
       success: (r) => (r === 'already' ? t('chores.nudge.already', { name }) : h.mode === 'demo' ? t('chores.nudge.sentDemo', { name }) : t('chores.nudge.sent', { name })),
     });
   };
 
-  const toggle = async () => {
-    const r = await toggleAssignment(h, assignment, t);
+  const offer = async (value: boolean) => {
+    await h.run((repo) => repo.offerAssignment(assignment.id, value), {
+      success: value ? t('turn.offered') : t('turn.offerWithdrawn'),
+    });
+  };
+
+  const take = async () => {
+    await h.run((repo) => repo.takeAssignment(assignment.id), {
+      success: t('turn.taken', { name: h.fullNameOf(assignment.offered_by ?? assignment.assignee_id).replace(/\s*\(.*\)$/, '') }),
+    });
+  };
+
+  const runToggle = async (completedBy?: string) => {
+    const r = await toggleAssignment(h, assignment, t, completedBy);
     setJustDone(r.ok && !done);
+  };
+
+  const toggle = async () => {
+    if (!done && !mine) {
+      setWhoDidItOpen(true);
+      return;
+    }
+    await runToggle();
   };
 
   // --- swipe (touch only; vertical scrolling stays with the browser through touch-action: pan-y)
@@ -301,6 +328,34 @@ export function AssignmentRow({
                   {nudgedToday ? t('chores.nudge.done') : t('chores.nudge.action', { name: h.fullNameOf(assignment.assignee_id).replace(/\s*\(.*\)$/, '') })}
                 </button>
               )}
+              {canOffer && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-sunken"
+                  onClick={() => {
+                    setMenu(false);
+                    void offer(!offered);
+                  }}
+                >
+                  <Hand className="h-4 w-4" aria-hidden />
+                  {offered ? t('turn.withdraw') : t('turn.offer')}
+                </button>
+              )}
+              {canTake && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-violet-700 hover:bg-sunken dark:text-violet-300"
+                  onClick={() => {
+                    setMenu(false);
+                    void take();
+                  }}
+                >
+                  <HandHelping className="h-4 w-4" aria-hidden />
+                  {t('turn.take')}
+                </button>
+              )}
               {canSwap && (
                 <button
                   type="button"
@@ -347,6 +402,48 @@ export function AssignmentRow({
           </>
         )}
       </div>
+      <Sheet
+        open={whoDidItOpen}
+        onClose={() => setWhoDidItOpen(false)}
+        title={t('chores.completeFor.title', { chore: chore?.title ?? '—' })}
+        description={t('chores.completeFor.hint', { name: assigneeFirst })}
+        size="sm"
+      >
+        <div className="space-y-2.5">
+          <button
+            type="button"
+            className="flex w-full items-start gap-3 rounded-xl border border-line bg-surface p-3.5 text-left transition-colors hover:border-brand-400 hover:bg-sunken"
+            onClick={() => {
+              setWhoDidItOpen(false);
+              void runToggle(assignment.assignee_id);
+            }}
+          >
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300" aria-hidden>
+              <UserCheck className="h-4 w-4" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">{t('chores.completeFor.assignee', { name: assigneeFirst })}</span>
+              <span className="mt-0.5 block text-xs text-muted">{t('chores.completeFor.assigneeHint')}</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            className="flex w-full items-start gap-3 rounded-xl border border-line bg-surface p-3.5 text-left transition-colors hover:border-brand-400 hover:bg-sunken"
+            onClick={() => {
+              setWhoDidItOpen(false);
+              void runToggle();
+            }}
+          >
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300" aria-hidden>
+              <HandHelping className="h-4 w-4" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">{t('chores.completeFor.me')}</span>
+              <span className="mt-0.5 block text-xs text-muted">{t('chores.completeFor.meHint', { name: assigneeFirst })}</span>
+            </span>
+          </button>
+        </div>
+      </Sheet>
     </li>
   );
 }

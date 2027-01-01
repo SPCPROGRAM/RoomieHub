@@ -30,7 +30,7 @@ describe('offline queue on screen (v0.7)', () => {
     localStorage.clear();
     const repo = realLike();
     const complete = vi.spyOn(repo, 'completeAssignment');
-    const router = createMemoryRouter(routes, { initialEntries: ['/chores'] });
+    const router = createMemoryRouter(routes, { initialEntries: ['/chores?mine=1'] });
     render(
       <AppProviders repository={repo} withServiceWorker={false}>
         <RouterProvider router={router} />

@@ -1,5 +1,6 @@
+import { isSoloOn, type AbsenceRange } from './absences';
 import { addMonths, dateInZone, dateOfTimestamp, DEFAULT_TIMEZONE, monthKey, startOfMonth, startOfWeek } from './dates';
-import type { AdhocTask, ChoreAssignment, ChoreCompletion, Expense, ExpenseShare, ISODate, UUID } from './types';
+import type { AdhocTask, ChoreAssignment, ChoreCompletion, Expense, ExpenseShare, ISODate, ISODateTime, UUID } from './types';
 
 export interface MonthTotal {
   month: string; // YYYY-MM
@@ -85,24 +86,74 @@ export interface FavorDebt {
   turns: number;
 }
 
-type FavorTurn = Pick<ChoreAssignment, 'id' | 'assignee_id' | 'status' | 'due_date'> & Partial<Pick<ChoreAssignment, 'offered_by'>>;
-type FavorCompletion = Pick<ChoreCompletion, 'assignment_id' | 'completed_by'>;
+export interface FavorEvent {
+  assignmentId: UUID;
+  choreId: UUID;
+  dueDate: ISODate;
+  completedAt: ISODateTime;
+  /** Who was helped (the turn's assignee, or whoever offered it). */
+  helpedId: UUID;
+  /** Who actually did it (creditor of this favor). */
+  helperId: UUID;
+  /** Why it counts: someone took an offered turn, or completed someone else's turn. */
+  reason: 'offered' | 'completed_for';
+}
+
+type FavorTurn = Pick<ChoreAssignment, 'id' | 'assignee_id' | 'status' | 'due_date'> & Partial<Pick<ChoreAssignment, 'offered_by' | 'chore_id'>>;
+type FavorCompletion = Pick<ChoreCompletion, 'assignment_id' | 'completed_by'> & Partial<Pick<ChoreCompletion, 'completed_at' | 'forgiven_at'>>;
+
+export interface FavorOptions {
+  absences?: readonly AbsenceRange[];
+  memberIds?: readonly UUID[];
+}
+
+/**
+ * Individual non-forgiven favors since `from`, newest first.
+ * Turns on home-alone days are excluded when `absences` + `memberIds` are provided.
+ */
+export function favorEvents(
+  assignments: readonly FavorTurn[],
+  completions: readonly FavorCompletion[],
+  from: ISODate,
+  opts?: FavorOptions,
+): FavorEvent[] {
+  const byId = new Map(assignments.map((a) => [a.id, a]));
+  const events: FavorEvent[] = [];
+  for (const c of completions) {
+    if (c.forgiven_at) continue;
+    const a = byId.get(c.assignment_id);
+    if (!a || a.status !== 'done' || a.due_date < from) continue;
+    if (opts?.absences && opts.memberIds && isSoloOn(opts.memberIds, opts.absences, a.due_date)) continue;
+    // a turn someone offered and another took: whoever offered it was helped
+    const helped = a.offered_by ?? a.assignee_id;
+    if (c.completed_by === helped) continue;
+    events.push({
+      assignmentId: a.id,
+      choreId: a.chore_id ?? '',
+      dueDate: a.due_date,
+      completedAt: c.completed_at ?? '',
+      helpedId: helped,
+      helperId: c.completed_by,
+      reason: a.offered_by ? 'offered' : 'completed_for',
+    });
+  }
+  return events.sort((a, b) => b.dueDate.localeCompare(a.dueDate) || b.completedAt.localeCompare(a.completedAt));
+}
 
 /**
  * A favor is a turn completed by someone other than its assignee (covers for someone away are
  * not favors: the turn was reassigned first). Net debts per pair, since `from` (due date).
  */
-export function favorDebts(assignments: readonly FavorTurn[], completions: readonly FavorCompletion[], from: ISODate): FavorDebt[] {
-  const byId = new Map(assignments.map((a) => [a.id, a]));
+export function favorDebts(
+  assignments: readonly FavorTurn[],
+  completions: readonly FavorCompletion[],
+  from: ISODate,
+  opts?: FavorOptions,
+): FavorDebt[] {
   const net = new Map<string, number>(); // "a|b" with a < b: positive = b owes a
-  for (const c of completions) {
-    const a = byId.get(c.assignment_id);
-    if (!a || a.status !== 'done' || a.due_date < from) continue;
-    // a turn someone offered and another took: whoever offered it was helped
-    const helped = a.offered_by ?? a.assignee_id;
-    if (c.completed_by === helped) continue;
-    const [x, y] = c.completed_by < helped ? [c.completed_by, helped] : [helped, c.completed_by];
-    const sign = x === c.completed_by ? 1 : -1;
+  for (const e of favorEvents(assignments, completions, from, opts)) {
+    const [x, y] = e.helperId < e.helpedId ? [e.helperId, e.helpedId] : [e.helpedId, e.helperId];
+    const sign = x === e.helperId ? 1 : -1;
     net.set(`${x}|${y}`, (net.get(`${x}|${y}`) ?? 0) + sign);
   }
   const result: FavorDebt[] = [];
@@ -214,7 +265,7 @@ export interface WeekSummary {
 /** "Tu semana": turns of the week (skipped ones left out), mine and the household's. */
 export function weekSummary(
   assignments: readonly Pick<ChoreAssignment, 'id' | 'assignee_id' | 'status' | 'week_start'>[],
-  completions: readonly Pick<ChoreCompletion, 'assignment_id' | 'completed_by'>[],
+  completions: readonly (Pick<ChoreCompletion, 'assignment_id' | 'completed_by'> & Partial<Pick<ChoreCompletion, 'forgiven_at'>>)[],
   weekStart: ISODate,
   userId: UUID,
 ): WeekSummary {
@@ -222,6 +273,7 @@ export function weekSummary(
   const ids = new Map(week.map((a) => [a.id, a]));
   const favors = new Map<UUID, number>();
   for (const c of completions) {
+    if (c.forgiven_at) continue;
     const a = ids.get(c.assignment_id);
     if (a && a.status === 'done' && c.completed_by !== a.assignee_id) favors.set(c.completed_by, (favors.get(c.completed_by) ?? 0) + 1);
   }

@@ -357,11 +357,21 @@ export class SupabaseRepository implements Repository {
     // turns and completions are removed by ON DELETE CASCADE
     check(await this.sb.from('chores').delete().eq('id', id));
   }
-  async completeAssignment(apartmentId: UUID, assignmentId: UUID, note: string | null) {
+  async completeAssignment(apartmentId: UUID, assignmentId: UUID, note: string | null, completedBy?: UUID) {
+    if (completedBy) {
+      check(await this.sb.rpc('complete_assignment_for', { p_assignment: assignmentId, p_completed_by: completedBy, p_note: note }));
+      return;
+    }
     check(await this.sb.from('chore_completions').insert({ apartment_id: apartmentId, assignment_id: assignmentId, note }));
   }
   async uncompleteAssignment(assignmentId: UUID) {
     check(await this.sb.from('chore_completions').delete().eq('assignment_id', assignmentId));
+  }
+  async forgiveFavors(assignmentIds: UUID[]) {
+    if (assignmentIds.length === 0) return 0;
+    const { data, error } = await this.sb.rpc('forgive_favors', { p_assignment_ids: assignmentIds });
+    if (error) throw error;
+    return Number(data ?? 0);
   }
   async setAssignmentSkipped(assignmentId: UUID, skipped: boolean) {
     check(

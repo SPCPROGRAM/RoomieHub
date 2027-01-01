@@ -106,7 +106,7 @@ export function isLiveTurn(a: { chore_id: string }, choreById: ReadonlyMap<strin
  * Mark a turn done (or undo it) with feedback: a short vibration, and confetti plus a special
  * message when it was your last pending chore of the week.
  */
-export async function toggleAssignment(h: Household, a: ChoreAssignment, t: (key: string) => string) {
+export async function toggleAssignment(h: Household, a: ChoreAssignment, t: (key: string) => string, completedBy?: string) {
   const done = a.status === 'done';
   const week = startOfWeek(todayISO(new Date(), h.tz));
   const lastOfMyWeek =
@@ -115,9 +115,14 @@ export async function toggleAssignment(h: Household, a: ChoreAssignment, t: (key
     a.week_start === week &&
     !h.snap.assignments.some((x) => x.id !== a.id && x.assignee_id === h.userId && x.week_start === week && x.status === 'pending' && h.snap.chores.some((c) => c.id === x.chore_id && c.archived_at === null));
   if (!done) haptic('success');
-  const result = await h.mark(done ? { kind: 'uncompleteAssignment', assignmentId: a.id } : { kind: 'completeAssignment', assignmentId: a.id }, {
-    success: done ? undefined : lastOfMyWeek ? t('chores.weekCleared') : t('chores.completed'),
-  });
+  const result = await h.mark(
+    done
+      ? { kind: 'uncompleteAssignment', assignmentId: a.id }
+      : { kind: 'completeAssignment', assignmentId: a.id, ...(completedBy ? { completedBy } : {}) },
+    {
+      success: done ? undefined : lastOfMyWeek ? t('chores.weekCleared') : t('chores.completed'),
+    },
+  );
   if (result.ok && lastOfMyWeek) celebrate();
   return result;
 }

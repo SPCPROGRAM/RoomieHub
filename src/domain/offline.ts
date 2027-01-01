@@ -5,7 +5,7 @@ import type { ISODateTime, Snapshot, UUID } from './types';
  * timed tasks, and ticking the shopping list. Money is never queued (it needs the server's OK).
  */
 export type OfflineOp =
-  | { kind: 'completeAssignment'; assignmentId: UUID }
+  | { kind: 'completeAssignment'; assignmentId: UUID; completedBy?: UUID }
   | { kind: 'uncompleteAssignment'; assignmentId: UUID }
   | { kind: 'completeAdhoc'; taskId: UUID }
   | { kind: 'setPurchased'; itemId: UUID; purchased: boolean };
@@ -46,7 +46,7 @@ export function applyQueued(snap: Snapshot, queue: readonly QueuedOp[], userId: 
         const a = assignments.find((x) => x.id === op.assignmentId);
         if (!a || a.status !== 'pending') break;
         assignments = assignments.map((x) => (x.id === a.id ? { ...x, status: 'done', completed_at: at } : x));
-        completions = [...completions.filter((c) => c.assignment_id !== a.id), { id: `offline-${id}`, apartment_id: a.apartment_id, assignment_id: a.id, completed_by: userId, completed_at: at, note: null }];
+        completions = [...completions.filter((c) => c.assignment_id !== a.id), { id: `offline-${id}`, apartment_id: a.apartment_id, assignment_id: a.id, completed_by: op.completedBy ?? userId, completed_at: at, note: null }];
         break;
       }
       case 'uncompleteAssignment':
