@@ -18,6 +18,23 @@ export const CREDITS = {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.7.1',
+    date: '2027-01-01',
+    channel: 'beta',
+    changes: {
+      es: [
+        'Favores más claros: toca «quién te debe turnos» en Inicio o en Estadísticas para ver exactamente qué tareas, qué fechas y por qué cuentan, y perdona uno o todos («Quedar a mano») con un toque.',
+        'Al marcar como hecha una tarea asignada a otra persona, la app te pregunta si la hizo esa persona (no suma favor) o si la hiciste tú de favor.',
+        'Ofrecer y tomar turnos ahora es más fácil de encontrar: «Ofrecer turno» aparece directo en el menú ⋮ de tus tareas y los turnos ofrecidos por otros se destacan arriba de la semana con el botón «Tomar este turno».',
+      ],
+      en: [
+        'Clearer favors: tap any owed turns on Home or in Statistics to see which chores, dates and reasons created the balance, and forgive one or all (“Call it even”) in one tap.',
+        'When marking someone else’s turn as done, the app asks whether they did it (no favor) or you did it as a favor.',
+        'Offering and taking turns is now easier to find: “Offer turn” appears right in your turn’s ⋮ menu, and turns offered by others stand out at the top of the week with a “Take this turn” button.',
+      ],
+    },
+  },
+  {
     version: '0.7.0',
     date: '2026-12-31',
     channel: 'beta',

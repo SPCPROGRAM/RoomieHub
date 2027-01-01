@@ -1,10 +1,12 @@
-import { Award, Flame, HandHeart, Scale } from 'lucide-react';
+import { useState } from 'react';
+import { Award, ChevronRight, Flame, HandHeart, Scale } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/ui/Avatar';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
-import type { LoadStatus } from '@/domain/stats';
+import type { FavorDebt, LoadStatus } from '@/domain/stats';
 import type { Household } from '@/hooks/useHousehold';
 import { cn } from '@/lib/cn';
+import { FavorDetailSheet } from './FavorDetailSheet';
 import { householdFairness } from './fairness';
 
 const TONE: Record<LoadStatus, string> = {
@@ -17,9 +19,11 @@ const BAR: Record<LoadStatus, string> = { over: 'bg-amber-500', fair: 'bg-emeral
 /** "Reparto de la carga": who carried how much of the house, favors owed and (optional) streaks. */
 export function FairnessCard({ h }: { h: Household }) {
   const { t } = useTranslation();
+  const [selected, setSelected] = useState<FavorDebt | null>(null);
   const f = householdFairness(h);
   const max = Math.max(1, ...f.loads.map((l) => l.load));
   const first = (id: string) => h.fullNameOf(id).replace(/\s*\(.*\)$/, '');
+  const activeDebt = selected ? f.debts.find((d) => d.debtor === selected.debtor && d.creditor === selected.creditor) ?? null : null;
 
   return (
     <Card data-section="stats">
@@ -60,11 +64,21 @@ export function FairnessCard({ h }: { h: Household }) {
             <ul className="space-y-1 text-sm">
               {f.debts.map((d) => (
                 <li key={`${d.debtor}-${d.creditor}`}>
-                  {d.creditor === h.userId
-                    ? t('favors.owesYou', { name: first(d.debtor), count: d.turns })
-                    : d.debtor === h.userId
-                      ? t('favors.youOwe', { name: first(d.creditor), count: d.turns })
-                      : t('favors.owes', { debtor: first(d.debtor), creditor: first(d.creditor), count: d.turns })}
+                  <button
+                    type="button"
+                    onClick={() => setSelected(d)}
+                    className="touch-target flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-sunken"
+                  >
+                    <span className="min-w-0 flex-1">
+                      {d.creditor === h.userId
+                        ? t('favors.owesYou', { name: first(d.debtor), count: d.turns })
+                        : d.debtor === h.userId
+                          ? t('favors.youOwe', { name: first(d.creditor), count: d.turns })
+                          : t('favors.owes', { debtor: first(d.debtor), creditor: first(d.creditor), count: d.turns })}
+                    </span>
+                    <span className="shrink-0 text-xs text-muted">{t('favors.detail.why')}</span>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-subtle" aria-hidden />
+                  </button>
                 </li>
               ))}
             </ul>
@@ -94,6 +108,7 @@ export function FairnessCard({ h }: { h: Household }) {
           </section>
         )}
       </CardBody>
+      <FavorDetailSheet h={h} debt={activeDebt} events={f.events} weeks={f.weeks} onClose={() => setSelected(null)} />
     </Card>
   );
 }

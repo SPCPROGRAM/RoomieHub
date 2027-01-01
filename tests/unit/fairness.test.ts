@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { achievements, fairLoad, favorDebts, weeklyStreak, weekSummary } from '@/domain/stats';
+import { achievements, fairLoad, favorDebts, favorEvents, weeklyStreak, weekSummary } from '@/domain/stats';
 import type { ChoreAssignment } from '@/domain/types';
 
 const ANA = 'a';
@@ -41,6 +41,36 @@ describe('favors', () => {
     expect(
       favorDebts([taken, own], [{ assignment_id: taken.id, completed_by: ANA }, { assignment_id: own.id, completed_by: CARO }], '2026-12-01'),
     ).toEqual([{ debtor: BETO, creditor: ANA, turns: 1 }]);
+  });
+
+  it('excludes forgiven favors and home-alone days, and lists detail reasons', () => {
+    const a1 = turn({ chore_id: 'kitchen', assignee_id: BETO, due_date: '2026-12-16' });
+    const a2 = turn({ chore_id: 'bath', assignee_id: ANA, offered_by: BETO, due_date: '2026-12-17' });
+    const a3 = turn({ chore_id: 'trash', assignee_id: BETO, due_date: '2026-12-28' }); // solo day
+    const absences = [
+      { user_id: BETO, starts_on: '2026-12-28', ends_on: '2026-12-30' },
+      { user_id: CARO, starts_on: '2026-12-28', ends_on: '2026-12-30' },
+    ];
+    const comps = [
+      { assignment_id: a1.id, completed_by: ANA, completed_at: '2026-12-16T12:00:00Z', forgiven_at: '2026-12-20T00:00:00Z' },
+      { assignment_id: a2.id, completed_by: ANA, completed_at: '2026-12-17T12:00:00Z', forgiven_at: null },
+      { assignment_id: a3.id, completed_by: ANA, completed_at: '2026-12-28T12:00:00Z', forgiven_at: null },
+    ];
+    const events = favorEvents([a1, a2, a3], comps, '2026-12-01', { absences, memberIds: [ANA, BETO, CARO] });
+    expect(events).toEqual([
+      {
+        assignmentId: a2.id,
+        choreId: 'bath',
+        dueDate: '2026-12-17',
+        completedAt: '2026-12-17T12:00:00Z',
+        helpedId: BETO,
+        helperId: ANA,
+        reason: 'offered',
+      },
+    ]);
+    expect(favorDebts([a1, a2, a3], comps, '2026-12-01', { absences, memberIds: [ANA, BETO, CARO] })).toEqual([
+      { debtor: BETO, creditor: ANA, turns: 1 },
+    ]);
   });
 });
 

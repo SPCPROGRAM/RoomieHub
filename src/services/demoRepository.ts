@@ -519,12 +519,14 @@ export class DemoRepository implements Repository {
     this.commit();
   }
 
-  async completeAssignment(apartmentId: UUID, assignmentId: UUID, note: string | null) {
+  async completeAssignment(apartmentId: UUID, assignmentId: UUID, note: string | null, completedBy?: UUID) {
     this.requireMember(apartmentId);
     const a = this.find(this.db.assignments, assignmentId);
+    const by = completedBy ?? this.uid();
+    if (by !== this.uid() && by !== a.assignee_id) throw new AppError('forbidden');
     if (this.db.completions.some((c) => c.assignment_id === assignmentId)) throw new AppError('duplicate');
     const ts = nowIso();
-    this.db.completions.push({ id: newId(), apartment_id: apartmentId, assignment_id: assignmentId, completed_by: this.uid(), completed_at: ts, note });
+    this.db.completions.push({ id: newId(), apartment_id: apartmentId, assignment_id: assignmentId, completed_by: by, completed_at: ts, note });
     a.status = 'done';
     a.completed_at = ts;
     this.log(apartmentId, 'chore_completion', assignmentId, 'completed', this.db.chores.find((c) => c.id === a.chore_id)?.title ?? null);
@@ -539,6 +541,25 @@ export class DemoRepository implements Repository {
     a.completed_at = null;
     this.log(a.apartment_id, 'chore_completion', assignmentId, 'uncompleted', this.db.chores.find((c) => c.id === a.chore_id)?.title ?? null);
     this.commit();
+  }
+
+  async forgiveFavors(assignmentIds: UUID[]) {
+    if (assignmentIds.length === 0) return 0;
+    const set = new Set(assignmentIds);
+    const uid = this.uid();
+    let count = 0;
+    const ts = nowIso();
+    for (const c of this.db.completions) {
+      if (!set.has(c.assignment_id)) continue;
+      this.requireMember(c.apartment_id);
+      if (c.completed_by !== uid && !this.isAdmin(c.apartment_id)) throw new AppError('forbidden');
+      if (!c.forgiven_at) {
+        c.forgiven_at = ts;
+        count++;
+      }
+    }
+    if (count > 0) this.commit();
+    return count;
   }
 
   async setAssignmentSkipped(assignmentId: UUID, skipped: boolean) {
