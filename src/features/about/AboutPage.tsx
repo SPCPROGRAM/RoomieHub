@@ -26,7 +26,7 @@ export default function AboutPage() {
     <>
       <PageHeader title={t('about.title')} />
       <div className="grid gap-5 lg:grid-cols-[360px_1fr]">
-        <div className="space-y-5">
+        <div className="space-y-5 lg:sticky lg:top-6 lg:self-start">
           <Card className="overflow-hidden">
             <div className="flex flex-col items-center bg-brand-900 px-6 py-8 text-center text-white">
               <LogoMark className="h-16 w-16" />
@@ -95,10 +95,22 @@ export default function AboutPage() {
                       )}
                       <span className="text-xs text-muted">{t('about.released', { date: formatDate(release.date, intl, { dateStyle: 'long' }) })}</span>
                     </div>
-                    <ul className="mt-3.5 space-y-3">
-                      {entries.map((entry) => (
-                        <li key={entry.text} className="flex items-start gap-2.5 text-sm leading-relaxed text-ink/90">
-                          <span className={cn('mt-0.5 inline-flex shrink-0 items-center whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-semibold tracking-tight', RELEASE_KIND_PILL[entry.kind])}>
+                    <ul className="mt-3.5 space-y-2.5">
+                      {entries.map((entry, idx) => (
+                        <li
+                          key={entry.text}
+                          className={cn(
+                            'flex items-start gap-2.5 text-sm leading-relaxed text-ink/90',
+                            idx > 0 && entries[idx - 1]!.kind !== entry.kind && 'pt-2',
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              'mt-0.5 inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-semibold tracking-tight',
+                              entry.kind !== 'fix' && 'min-w-[4.5rem]',
+                              RELEASE_KIND_PILL[entry.kind],
+                            )}
+                          >
                             {t(`about.kind.${entry.kind}`)}
                           </span>
                           <span className="min-w-0 flex-1">{entry.text}</span>
