@@ -21,11 +21,16 @@ export const RELEASE_KIND_PILL: Record<ReleaseItemKind, string> = {
   fix: 'bg-sky-500/12 text-sky-700 ring-1 ring-inset ring-sky-500/20 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-sky-400/20',
 };
 
+const RELEASE_KIND_ORDER: Record<ReleaseItemKind, number> = {
+  feature: 0,
+  improvement: 1,
+  fix: 2,
+};
+
 export function releaseEntries(release: Release, language: 'es' | 'en'): { kind: ReleaseItemKind; text: string }[] {
-  return release.changes[language].map((text, i) => ({
-    kind: release.kinds?.[i] ?? 'feature',
-    text,
-  }));
+  return release.changes[language]
+    .map((text, i) => ({ kind: release.kinds?.[i] ?? 'feature', text }))
+    .sort((a, b) => RELEASE_KIND_ORDER[a.kind] - RELEASE_KIND_ORDER[b.kind]);
 }
 
 export const CREDITS = {
@@ -38,18 +43,18 @@ export const CHANGELOG: Release[] = [
     version: '0.8.0',
     date: '2027-01-07',
     channel: 'beta',
-    kinds: ['improvement', 'feature', 'improvement', 'improvement', 'fix'],
+    kinds: ['feature', 'improvement', 'improvement', 'improvement', 'fix'],
     changes: {
       es: [
-        'Inicio más limpio y calmado: tus tareas van primero, el encabezado destaca una sola acción prioritaria y ya no aparecen dos avisos de bienvenida apilados.',
         'En el celular puedes cambiar de apartamento con un toque, directo desde el nombre en la barra superior.',
+        'Inicio más limpio y calmado: tus tareas van primero, el encabezado destaca una sola acción prioritaria y ya no aparecen dos avisos de bienvenida apilados.',
         'Crear una tarea es más rápido: categoría, esfuerzo, descripción y pasos quedan guardados en «Opciones avanzadas».',
         'Mercado más cómodo con una sola mano: «Estoy en la tienda» pasa a primer plano y basta tocar un producto para editarlo o eliminarlo.',
         'Más rápida al abrir e iniciar sesión (descarga menos datos en el celular) y fechas siempre en la hora de la casa, incluso si estás de viaje.',
       ],
       en: [
-        'Cleaner, calmer home screen: your tasks come first, the top card highlights one priority action, and welcome notices no longer stack on top of each other.',
         'On phones, tap the apartment name in the top bar to switch households in one tap.',
+        'Cleaner, calmer home screen: your tasks come first, the top card highlights one priority action, and welcome notices no longer stack on top of each other.',
         'Creating a chore is faster: category, effort, description and steps are tucked under “More options”.',
         'One-handed grocery list: “I’m at the store” moves up front, and tapping any item opens edit and delete.',
         'Faster sign-in and first load on mobile, plus dates always aligned to the household’s time zone even when you travel.',
@@ -60,17 +65,17 @@ export const CHANGELOG: Release[] = [
     version: '0.7.1',
     date: '2027-01-01',
     channel: 'beta',
-    kinds: ['feature', 'fix', 'improvement'],
+    kinds: ['feature', 'improvement', 'fix'],
     changes: {
       es: [
         'Favores más claros: toca «quién te debe turnos» en Inicio o en Estadísticas para ver exactamente qué tareas, qué fechas y por qué cuentan, y perdona uno o todos («Quedar a mano») con un toque.',
-        'Al marcar como hecha una tarea asignada a otra persona, la app te pregunta si la hizo esa persona (no suma favor) o si la hiciste tú de favor.',
         'Ofrecer y tomar turnos ahora es más fácil de encontrar: «Ofrecer turno» aparece directo en el menú ⋮ de tus tareas y los turnos ofrecidos por otros se destacan arriba de la semana con el botón «Tomar este turno».',
+        'Al marcar como hecha una tarea asignada a otra persona, la app te pregunta si la hizo esa persona (no suma favor) o si la hiciste tú de favor.',
       ],
       en: [
         'Clearer favors: tap any owed turns on Home or in Statistics to see which chores, dates and reasons created the balance, and forgive one or all (“Call it even”) in one tap.',
-        'When marking someone else’s turn as done, the app asks whether they did it (no favor) or you did it as a favor.',
         'Offering and taking turns is now easier to find: “Offer turn” appears right in your turn’s ⋮ menu, and turns offered by others stand out at the top of the week with a “Take this turn” button.',
+        'When marking someone else’s turn as done, the app asks whether they did it (no favor) or you did it as a favor.',
       ],
     },
   },
@@ -202,22 +207,22 @@ export const CHANGELOG: Release[] = [
     version: '0.3',
     date: '2026-11-26',
     channel: 'beta',
-    kinds: ['feature', 'feature', 'improvement', 'improvement', 'feature', 'fix'],
+    kinds: ['feature', 'feature', 'feature', 'improvement', 'improvement', 'fix'],
     changes: {
       es: [
         'Nueva frecuencia «Días específicos», con atajo «Día por medio (L · X · V)».',
         'Nuevas formas de repartir: «Rota cada vez» (ideal para cocinar), «Rota cada semana» o «Persona fija», con vista previa de quién hace qué esta semana.',
+        'Fotos en los reportes de daños: toma la foto con la cámara sin salir de la app o elígela de la galería.',
         'Editar y eliminar tareas desde cada turno. Una tarea creada por error se borra del todo; si ya tenía historial, lo hecho se conserva.',
         'Los turnos omitidos se marcan claramente como «Omitida».',
-        'Fotos en los reportes de daños: toma la foto con la cámara sin salir de la app o elígela de la galería.',
         'Los reportes de daños se guardan como borrador, y bloquear el teléfono o volver a la app ya no borra lo que estabas escribiendo.',
       ],
       en: [
         'New “Specific days” frequency, with an “Every other day (M · W · F)” shortcut.',
         'New ways to share chores: “Rotates every time” (great for cooking), “Rotates every week” or “Fixed person”, with a preview of who does what this week.',
+        'Photos in damage reports: take the photo with the camera without leaving the app, or choose it from the gallery.',
         'Edit and delete chores from each turn. A chore created by mistake is fully removed; if it already had history, completed turns are kept.',
         'Skipped turns are clearly labelled “Skipped”.',
-        'Photos in damage reports: take the photo with the camera without leaving the app, or choose it from the gallery.',
         'Damage reports are saved as a draft, and locking the phone or returning to the app no longer erases what you were typing.',
       ],
     },
@@ -226,20 +231,20 @@ export const CHANGELOG: Release[] = [
     version: '0.2',
     date: '2026-11-25',
     channel: 'beta',
-    kinds: ['feature', 'feature', 'improvement', 'feature', 'improvement'],
+    kinds: ['feature', 'feature', 'feature', 'improvement', 'improvement'],
     changes: {
       es: [
         'Notificaciones en el celular: tus tareas a las 7:00 a. m., un recordatorio a las 8:00 p. m. si algo sigue pendiente y un aviso cuando se reporta un daño. Se configuran en Ajustes.',
         'Nuevo inicio con tus tareas pendientes, las vencidas y los próximos eventos.',
-        'Acceso rápido «Nueva tarea» desde el inicio y desde el icono de la app.',
         'Nueva sección «Información de la app» con esta lista de novedades.',
+        'Acceso rápido «Nueva tarea» desde el inicio y desde el icono de la app.',
         'Enfoque en tareas y orden: Finanzas y Mercado quedan ocultos por ahora.',
       ],
       en: [
         'Phone notifications: your chores at 7:00 a.m., a reminder at 8:00 p.m. if something is still pending, and an alert when damage is reported. Configure them in Settings.',
         'New home screen with your pending and overdue chores and upcoming events.',
-        '“New chore” quick action on the home screen and the app icon.',
         'New “About the app” section with this list of what’s new.',
+        '“New chore” quick action on the home screen and the app icon.',
         'Focus on chores and order: Finances and Groceries are hidden for now.',
       ],
     },
