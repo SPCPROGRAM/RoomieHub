@@ -18,6 +18,7 @@ export class OfflineError extends AppError {
 
 const KNOWN_CODES = [
   'invitation_not_found',
+  'module_off',
   'invitation_invalid',
   'apartment_full',
   'owner_must_transfer',
@@ -30,7 +31,16 @@ const KNOWN_CODES = [
   'expense_shares_mismatch',
   'too_many_apartments',
   'not_a_member',
+  'own_turn',
+  'not_pending',
+  'invalid_time',
   'forbidden',
+  // v0.7 finances and groceries
+  'split_sum_mismatch',
+  'invalid_split',
+  'already_converted',
+  'invalid_link',
+  'invalid_items',
 ] as const;
 
 /** Map Supabase / Postgres / network errors to a stable i18n code. */

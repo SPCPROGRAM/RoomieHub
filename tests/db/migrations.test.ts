@@ -35,6 +35,8 @@ describe('schema & onboarding', () => {
   it('creates an apartment with owner membership, rotation settings and default categories', async () => {
     const [row] = await t.as<{ id: string }>(A, `select public.create_apartment('Apto 301') as id`);
     apt = row!.id;
+    // v0.7: new apartments start with Finances / Groceries off; these tests use them
+    await t.as(A, 'select public.set_apartment_modules($1, true, true)', [apt]);
     const [other] = await t.as<{ id: string }>(D, `select public.create_apartment('Otro apto') as id`);
     otherApt = other!.id;
 
@@ -185,6 +187,11 @@ describe('finances', () => {
 
     await t.as(B, `insert into settlements (apartment_id, from_user, to_user, amount) values ($1, $2, $3, 33333)`, [apt, B, A]);
     await t.as(C, `insert into settlements (apartment_id, from_user, to_user, amount) values ($1, $2, $3, 33333)`, [apt, C, A]);
+    // v0.7: a payment counts once the receiver confirms it
+    expect(await balances()).toEqual({ [A]: 66666, [B]: -33333, [C]: -33333 });
+    for (const p of await t.as<{ id: string }>(A, `select id from settlements where apartment_id = $1 and status = 'pending'`, [apt])) {
+      await t.as(A, 'select public.respond_settlement($1, true)', [p.id]);
+    }
     expect(await balances()).toEqual({ [A]: 0, [B]: 0, [C]: 0 });
 
     const [spent] = await t.as<{ total: string }>(A, 'select sum(amount) total from expenses where apartment_id = $1', [apt]);
@@ -413,5 +420,84 @@ describe('away from home (v0.6)', () => {
     await t.as(A, 'update chore_assignments set assignee_id = $2 where id = $1', [turn!.id, A]);
     const [row] = await t.admin<{ assignee_id: string; original_assignee_id: string }>('select assignee_id, original_assignee_id from chore_assignments where id = $1', [turn!.id]);
     expect(row).toEqual({ assignee_id: A, original_assignee_id: B });
+  });
+});
+
+describe('convivencia (v0.6)', () => {
+  async function pendingTurn(assignee: string, title: string) {
+    const [chore] = await t.as<{ id: string }>(A, `insert into chores (apartment_id, title) values ($1, $2) returning id`, [apt, title]);
+    const [turn] = await t.as<{ id: string }>(
+      A,
+      `insert into chore_assignments (apartment_id, chore_id, week_start, rotation_index, assignee_id, original_assignee_id, due_date)
+       values ($1, $2, '2026-12-21', 0, $3, $3, '2026-12-24') returning id`,
+      [apt, chore!.id, assignee],
+    );
+    return turn!.id;
+  }
+
+  it('reminds a roomie once per turn and day, and never yourself', async () => {
+    const turn = await pendingTurn(B, 'Sacar basura');
+    expect(await t.as(A, 'select public.nudge_assignment($1) as r', [turn])).toEqual([{ r: 'sent' }]);
+    expect(await t.as(A, 'select public.nudge_assignment($1) as r', [turn])).toEqual([{ r: 'already' }]);
+    await expectError(t.as(B, 'select public.nudge_assignment($1)', [turn]), /own_turn/);
+    const rows = await t.as<{ sent_by: string; sent_to: string }>(B, 'select sent_by, sent_to from chore_nudges where assignment_id = $1', [turn]);
+    expect(rows).toEqual([{ sent_by: A, sent_to: B }]);
+  });
+
+  it('keeps reminders inside the household and write-protected', async () => {
+    const turn = await pendingTurn(B, 'Lavar loza');
+    await expectError(t.as(D, 'select public.nudge_assignment($1)', [turn]), /not_found/);
+    expect(await t.as(D, 'select * from chore_nudges')).toEqual([]);
+    await expectError(t.as(A, `insert into chore_nudges (apartment_id, assignment_id, sent_to, sent_on) values ($1, $2, $3, '2026-12-24')`, [apt, turn, B]), /permission denied/);
+  });
+
+  it('does not remind turns that are already done', async () => {
+    const turn = await pendingTurn(B, 'Regar plantas');
+    await t.as(B, 'insert into chore_completions (apartment_id, assignment_id) values ($1, $2)', [apt, turn]);
+    await expectError(t.as(A, 'select public.nudge_assignment($1)', [turn]), /not_pending/);
+  });
+
+  it('passes on only real covers to the cover notice', async () => {
+    const covered = await pendingTurn(B, 'Barrer');
+    const normal = await pendingTurn(B, 'Trapear');
+    await t.as(A, 'update chore_assignments set assignee_id = $2 where id = $1', [covered, A]);
+    // B asks: A covers one turn (counts); B's own turn is not a cover
+    expect(await t.as(B, 'select public.notify_cover($1::uuid[]) as n', [[covered, normal]])).toEqual([{ n: 1 }]);
+    // outsiders get nothing through
+    expect(await t.as(D, 'select public.notify_cover($1::uuid[]) as n', [[covered]])).toEqual([{ n: 0 }]);
+  });
+
+  it('stores one-off chores with a due date', async () => {
+    await t.as(A, `insert into chores (apartment_id, title, frequency, due_on, rotation_mode, fixed_assignee_id) values ($1, 'Comprar bombillo', 'once', '2026-12-26', 'fixed', $2)`, [apt, B]);
+    await expectError(t.as(A, `insert into chores (apartment_id, title, frequency) values ($1, 'Sin fecha', 'once')`, [apt]), /chores_once_due_check/);
+  });
+
+  it('house board: members add notes, only the author or the admin change them', async () => {
+    const [note] = await t.as<{ id: string; created_by: string }>(B, `insert into house_notes (apartment_id, kind, title, body) values ($1, 'wifi', 'Casa301', 'clave123') returning id, created_by`, [apt]);
+    expect(note!.created_by).toBe(B);
+    expect(await t.as<{ title: string }>(A, 'select title from house_notes where apartment_id = $1', [apt])).toEqual([{ title: 'Casa301' }]);
+    expect(await t.as(D, 'select * from house_notes')).toEqual([]);
+
+    const [aNote] = await t.as<{ id: string }>(A, `insert into house_notes (apartment_id, kind, title) values ($1, 'rule', 'Silencio después de las 10') returning id`, [apt]);
+    // B cannot edit A's note (RLS hides it from the update) …
+    await t.as(B, `update house_notes set title = 'Fiesta' where id = $1`, [aNote!.id]);
+    expect(await t.admin<{ title: string }>('select title from house_notes where id = $1', [aNote!.id])).toEqual([{ title: 'Silencio después de las 10' }]);
+    // … the admin can edit B's, but nobody can change the author
+    await t.as(A, `update house_notes set body = 'nueva' where id = $1`, [note!.id]);
+    await expectError(t.as(B, `update house_notes set created_by = $2 where id = $1`, [note!.id, A]), /permission denied/);
+    await expectError(t.as(B, `insert into house_notes (apartment_id, kind, title, created_by) values ($1, 'notice', 'Falso', $2)`, [apt, A]), /row-level security/);
+  });
+
+  it('compensation: a household setting and settled absences', async () => {
+    await t.as(A, 'update rotation_settings set compensate_absences = true where apartment_id = $1', [apt]);
+    const [abs] = await t.as<{ id: string }>(B, `insert into member_absences (apartment_id, user_id, starts_on, ends_on) values ($1, $2, '2026-12-01', '2026-12-05') returning id`, [apt, B]);
+    await t.as(B, 'update member_absences set settled_at = now() where id = $1', [abs!.id]);
+    const [row] = await t.admin<{ settled: boolean }>('select settled_at is not null as settled from member_absences where id = $1', [abs!.id]);
+    expect(row!.settled).toBe(true);
+  });
+
+  it('new preferences are on by default', async () => {
+    const [p] = await t.admin<{ notify_nudge: boolean; notify_cover: boolean }>('select notify_nudge, notify_cover from profiles where id = $1', [B]);
+    expect(p).toEqual({ notify_nudge: true, notify_cover: true });
   });
 });

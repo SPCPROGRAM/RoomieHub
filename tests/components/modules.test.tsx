@@ -1,13 +1,13 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { features } from '@/config/features';
+
 import { renderApp } from '../helpers/renderApp';
 
-describe.skipIf(!features.finances)('finances', () => {
+describe('finances', () => {
   it('validates and records an expense split between the three roomies', async () => {
     const user = userEvent.setup();
-    const { repo } = await renderApp('/finances');
+    const { repo } = await renderApp('/finances', { modules: true });
     await screen.findByRole('heading', { level: 1, name: 'Finanzas' });
     await user.click(screen.getByRole('button', { name: 'Nuevo gasto' }));
     const dialog = await screen.findByRole('dialog', { name: 'Nuevo gasto' });
@@ -35,7 +35,7 @@ describe.skipIf(!features.finances)('finances', () => {
 
   it('requires at least one participant', async () => {
     const user = userEvent.setup();
-    await renderApp('/finances');
+    await renderApp('/finances', { modules: true });
     await screen.findByRole('heading', { level: 1, name: 'Finanzas' });
     await user.click(screen.getByRole('button', { name: 'Nuevo gasto' }));
     const dialog = await screen.findByRole('dialog', { name: 'Nuevo gasto' });
@@ -74,12 +74,12 @@ describe('chores', () => {
   });
 });
 
-describe.skipIf(!features.shopping)('shopping', () => {
+describe('shopping', () => {
   it('quick-adds an item and marks it as purchased', async () => {
     const user = userEvent.setup();
-    await renderApp('/shopping');
+    await renderApp('/shopping', { modules: true });
     await screen.findByRole('heading', { level: 1, name: 'Lista de mercado' });
-    await user.type(screen.getByLabelText('Agregar rápido…'), 'Aguacates{Enter}');
+    await user.type(screen.getByLabelText(/^Agregar rápido/), 'Aguacates{Enter}');
     expect(await screen.findByText('Aguacates')).toBeInTheDocument();
     const row = screen.getByText('Aguacates').closest('li')!;
     await user.click(within(row).getByRole('button', { name: 'Marcar como comprado' }));

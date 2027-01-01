@@ -7,7 +7,8 @@ import { Alert } from '@/components/ui/Feedback';
 import { Toggle } from '@/components/ui/Field';
 import { env } from '@/config/env';
 import type { Household } from '@/hooks/useHousehold';
-import { currentPushSubscription, pushSupported, subscribeToPush, unsubscribeFromPush } from '@/lib/push';
+import { currentPushSubscription, pushSupported, unsubscribeFromPush } from '@/lib/push';
+import { enablePush, pushAvailable } from './pushActions';
 import { useAuth } from '@/providers/AuthProvider';
 import { useToast } from '@/providers/ToastProvider';
 
@@ -20,7 +21,7 @@ export function NotificationsCard({ h }: { h: Household }) {
   const [device, setDevice] = useState<DeviceState>('checking');
   const [busy, setBusy] = useState(false);
 
-  const available = h.mode === 'supabase' && Boolean(env.vapidPublicKey) && pushSupported();
+  const available = pushAvailable(h.mode);
 
   useEffect(() => {
     if (!available) return setDevice('off');
@@ -31,11 +32,7 @@ export function NotificationsCard({ h }: { h: Household }) {
 
   const enable = async () => {
     setBusy(true);
-    const r = await h.run(async (repo) => {
-      const keys = await subscribeToPush(env.vapidPublicKey);
-      await repo.savePushSubscription({ ...keys, userAgent: navigator.userAgent });
-      return repo.sendTestNotification();
-    });
+    const r = await enablePush(h);
     if (r.ok) {
       setDevice('on');
       toast.success(t('settings.notifications.enabledToast'));
@@ -60,7 +57,7 @@ export function NotificationsCard({ h }: { h: Household }) {
     setBusy(false);
   };
 
-  const setPref = (field: 'notify_daily' | 'notify_due' | 'notify_damage', value: boolean) =>
+  const setPref = (field: 'notify_daily' | 'notify_due' | 'notify_damage' | 'notify_nudge' | 'notify_cover' | 'notify_adhoc' | 'notify_weekly', value: boolean) =>
     h.run(async (repo) => {
       await repo.updateProfile(h.userId, { [field]: value });
       await refreshProfile();
@@ -119,6 +116,34 @@ export function NotificationsCard({ h }: { h: Household }) {
             onChange={(v) => void setPref('notify_damage', v)}
             label={t('settings.notifications.damage')}
             description={t('settings.notifications.damageHint')}
+          />
+          <Toggle
+            checked={profile?.notify_nudge !== false}
+            disabled={!available || !h.canWrite}
+            onChange={(v) => void setPref('notify_nudge', v)}
+            label={t('settings.notifications.nudge')}
+            description={t('settings.notifications.nudgeHint')}
+          />
+          <Toggle
+            checked={profile?.notify_cover !== false}
+            disabled={!available || !h.canWrite}
+            onChange={(v) => void setPref('notify_cover', v)}
+            label={t('settings.notifications.cover')}
+            description={t('settings.notifications.coverHint')}
+          />
+          <Toggle
+            checked={profile?.notify_adhoc !== false}
+            disabled={!available || !h.canWrite}
+            onChange={(v) => void setPref('notify_adhoc', v)}
+            label={t('settings.notifications.adhoc')}
+            description={t('settings.notifications.adhocHint')}
+          />
+          <Toggle
+            checked={profile?.notify_weekly !== false}
+            disabled={!available || !h.canWrite}
+            onChange={(v) => void setPref('notify_weekly', v)}
+            label={t('settings.notifications.weekly')}
+            description={t('settings.notifications.weeklyHint')}
           />
         </div>
       </CardBody>

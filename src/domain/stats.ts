@@ -1,5 +1,5 @@
-import { addMonths, dateOfTimestamp, monthKey, startOfMonth } from './dates';
-import type { ChoreAssignment, Expense, ExpenseShare, ISODate, UUID } from './types';
+import { addMonths, dateInZone, dateOfTimestamp, DEFAULT_TIMEZONE, monthKey, startOfMonth, startOfWeek } from './dates';
+import type { AdhocTask, ChoreAssignment, ChoreCompletion, Expense, ExpenseShare, ISODate, UUID } from './types';
 
 export interface MonthTotal {
   month: string; // YYYY-MM
@@ -69,5 +69,168 @@ export function choreCompliance(assignments: readonly ChoreAssignment[], today: 
     done: done.length,
     onTime: onTime.length,
     rate: relevant.length === 0 ? 0 : done.length / relevant.length,
+  };
+}
+
+// ---------------------------------------------------------------- fairness (v0.7)
+// Everything below is derived from data that already exists: turns, who completed them, and
+// tasks with an exact time. Nothing is stored, so it is always consistent with the history.
+
+export interface FavorDebt {
+  /** Who owes… */
+  debtor: UUID;
+  /** …to whom… */
+  creditor: UUID;
+  /** …how many turns (net: favors in both directions cancel out). */
+  turns: number;
+}
+
+type FavorTurn = Pick<ChoreAssignment, 'id' | 'assignee_id' | 'status' | 'due_date'> & Partial<Pick<ChoreAssignment, 'offered_by'>>;
+type FavorCompletion = Pick<ChoreCompletion, 'assignment_id' | 'completed_by'>;
+
+/**
+ * A favor is a turn completed by someone other than its assignee (covers for someone away are
+ * not favors: the turn was reassigned first). Net debts per pair, since `from` (due date).
+ */
+export function favorDebts(assignments: readonly FavorTurn[], completions: readonly FavorCompletion[], from: ISODate): FavorDebt[] {
+  const byId = new Map(assignments.map((a) => [a.id, a]));
+  const net = new Map<string, number>(); // "a|b" with a < b: positive = b owes a
+  for (const c of completions) {
+    const a = byId.get(c.assignment_id);
+    if (!a || a.status !== 'done' || a.due_date < from) continue;
+    // a turn someone offered and another took: whoever offered it was helped
+    const helped = a.offered_by ?? a.assignee_id;
+    if (c.completed_by === helped) continue;
+    const [x, y] = c.completed_by < helped ? [c.completed_by, helped] : [helped, c.completed_by];
+    const sign = x === c.completed_by ? 1 : -1;
+    net.set(`${x}|${y}`, (net.get(`${x}|${y}`) ?? 0) + sign);
+  }
+  const result: FavorDebt[] = [];
+  for (const [key, n] of net) {
+    if (n === 0) continue;
+    const [x, y] = key.split('|') as [UUID, UUID];
+    result.push(n > 0 ? { debtor: y, creditor: x, turns: n } : { debtor: x, creditor: y, turns: -n });
+  }
+  return result.sort((a, b) => b.turns - a.turns || a.debtor.localeCompare(b.debtor));
+}
+
+export type LoadStatus = 'over' | 'fair' | 'under';
+
+export interface MemberLoad {
+  userId: UUID;
+  /** Effort points done in the window (turn effort; a timed task counts 1 per 30 min, min 1). */
+  load: number;
+  /** load / fair share (1 = exactly fair). */
+  score: number;
+  status: LoadStatus;
+}
+
+interface LoadInput {
+  memberIds: readonly UUID[];
+  assignments: readonly Pick<ChoreAssignment, 'id' | 'chore_id' | 'status' | 'due_date'>[];
+  completions: readonly Pick<ChoreCompletion, 'assignment_id' | 'completed_by'>[];
+  efforts: ReadonlyMap<UUID, number>;
+  adhoc?: readonly Pick<AdhocTask, 'status' | 'done_by' | 'done_at' | 'duration_min'>[];
+  from: ISODate;
+  to: ISODate;
+  /** Allowed deviation from the fair share before flagging (0.25 = ±25 %). */
+  threshold: number;
+  /** Apartment time zone ("which day" a timed task was done). */
+  timeZone?: string;
+}
+
+/** Who carried how much of the house in a window, compared with an equal share. */
+export function fairLoad({ memberIds, assignments, completions, efforts, adhoc = [], from, to, threshold, timeZone = DEFAULT_TIMEZONE }: LoadInput): MemberLoad[] {
+  const load = new Map(memberIds.map((id) => [id, 0]));
+  const byId = new Map(assignments.map((a) => [a.id, a]));
+  for (const c of completions) {
+    const a = byId.get(c.assignment_id);
+    if (!a || a.status !== 'done' || a.due_date < from || a.due_date > to || !load.has(c.completed_by)) continue;
+    load.set(c.completed_by, load.get(c.completed_by)! + (efforts.get(a.chore_id) ?? 1));
+  }
+  for (const t of adhoc) {
+    if (t.status !== 'done' || !t.done_by || !t.done_at || !load.has(t.done_by)) continue;
+    const day = dateInZone(t.done_at, timeZone);
+    if (day < from || day > to) continue;
+    load.set(t.done_by, load.get(t.done_by)! + Math.max(1, Math.round((t.duration_min ?? 30) / 30)));
+  }
+  const total = [...load.values()].reduce((s, x) => s + x, 0);
+  const share = memberIds.length ? total / memberIds.length : 0;
+  return memberIds.map((userId) => {
+    const l = load.get(userId)!;
+    const score = share === 0 ? 1 : l / share;
+    const status: LoadStatus = share === 0 ? 'fair' : score > 1 + threshold ? 'over' : score < 1 - threshold ? 'under' : 'fair';
+    return { userId, load: l, score, status };
+  });
+}
+
+/**
+ * Weeks in a row (most recent first, the current week included only once it is fully done) in
+ * which the member completed every turn they had. Weeks without turns do not break the streak.
+ */
+export function weeklyStreak(assignments: readonly Pick<ChoreAssignment, 'assignee_id' | 'status' | 'week_start' | 'due_date'>[], userId: UUID, today: ISODate): number {
+  const weeks = new Map<ISODate, { due: number; done: number }>();
+  for (const a of assignments) {
+    if (a.assignee_id !== userId || a.status === 'skipped') continue;
+    const w = weeks.get(a.week_start) ?? { due: 0, done: 0 };
+    w.due++;
+    if (a.status === 'done') w.done++;
+    weeks.set(a.week_start, w);
+  }
+  const thisWeek = startOfWeek(today);
+  let streak = 0;
+  for (const week of [...weeks.keys()].sort().reverse()) {
+    if (week > thisWeek) continue;
+    const w = weeks.get(week)!;
+    if (w.done === w.due) streak++;
+    else if (week === thisWeek) continue; // still in progress: neither counts nor breaks
+    else break;
+  }
+  return streak;
+}
+
+export type Achievement = 'first_turn' | 'ten_turns' | 'fifty_turns' | 'streak_4' | 'good_neighbor';
+
+/** Small, friendly milestones (only shown when the household turns streaks on). */
+export function achievements(input: { doneTurns: number; streak: number; favorsGiven: number }): Achievement[] {
+  const result: Achievement[] = [];
+  if (input.doneTurns >= 1) result.push('first_turn');
+  if (input.doneTurns >= 10) result.push('ten_turns');
+  if (input.doneTurns >= 50) result.push('fifty_turns');
+  if (input.streak >= 4) result.push('streak_4');
+  if (input.favorsGiven >= 3) result.push('good_neighbor');
+  return result;
+}
+
+export interface WeekSummary {
+  myDone: number;
+  myDue: number;
+  houseDone: number;
+  houseDue: number;
+  /** Turns each person did for others this week (favors), most first. */
+  helpers: { userId: UUID; favors: number }[];
+}
+
+/** "Tu semana": turns of the week (skipped ones left out), mine and the household's. */
+export function weekSummary(
+  assignments: readonly Pick<ChoreAssignment, 'id' | 'assignee_id' | 'status' | 'week_start'>[],
+  completions: readonly Pick<ChoreCompletion, 'assignment_id' | 'completed_by'>[],
+  weekStart: ISODate,
+  userId: UUID,
+): WeekSummary {
+  const week = assignments.filter((a) => a.week_start === weekStart && a.status !== 'skipped');
+  const ids = new Map(week.map((a) => [a.id, a]));
+  const favors = new Map<UUID, number>();
+  for (const c of completions) {
+    const a = ids.get(c.assignment_id);
+    if (a && a.status === 'done' && c.completed_by !== a.assignee_id) favors.set(c.completed_by, (favors.get(c.completed_by) ?? 0) + 1);
+  }
+  const mine = week.filter((a) => a.assignee_id === userId);
+  return {
+    myDone: mine.filter((a) => a.status === 'done').length,
+    myDue: mine.length,
+    houseDone: week.filter((a) => a.status === 'done').length,
+    houseDue: week.length,
+    helpers: [...favors].map(([id, n]) => ({ userId: id, favors: n })).sort((a, b) => b.favors - a.favors),
   };
 }

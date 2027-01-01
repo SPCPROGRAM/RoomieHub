@@ -32,7 +32,7 @@ export function AuthLayout({ title, subtitle, children, footer }: { title: React
             ))}
           </ul>
         </div>
-        <p className="relative text-xs text-brand-200/70">RoomieHub</p>
+        <p className="relative text-xs text-brand-100/90">RoomieHub</p>
       </section>
 
       <section className="flex flex-col px-5 py-6 sm:px-10">

@@ -6,7 +6,7 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'soft';
 type Size = 'sm' | 'md' | 'lg' | 'icon';
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-800 shadow-sm shadow-brand-900/10 dark:bg-brand-500 dark:hover:bg-brand-400 dark:text-brand-950',
+  primary: 'bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-800 shadow-sm shadow-brand-900/10 dark:bg-brand-400 dark:hover:bg-brand-300 dark:active:bg-brand-300 dark:text-brand-950',
   secondary: 'bg-surface text-ink border border-line hover:bg-sunken active:bg-sunken',
   ghost: 'text-muted hover:text-ink hover:bg-sunken',
   soft: 'bg-brand-50 text-brand-700 hover:bg-brand-100 dark:bg-brand-500/10 dark:text-brand-300 dark:hover:bg-brand-500/20',
@@ -14,10 +14,11 @@ const VARIANTS: Record<Variant, string> = {
 };
 
 const SIZES: Record<Size, string> = {
-  sm: 'h-8 px-3 text-sm gap-1.5 rounded-lg',
-  md: 'h-10 px-4 text-sm gap-2 rounded-xl',
+  // on touch screens every button is at least 44 px (WCAG target size); with a mouse they stay compact
+  sm: 'h-8 touch:h-11 px-3 text-sm gap-1.5 rounded-lg',
+  md: 'h-10 touch:h-11 px-4 text-sm gap-2 rounded-xl',
   lg: 'h-12 px-5 text-base gap-2 rounded-xl',
-  icon: 'h-10 w-10 rounded-xl',
+  icon: 'h-10 w-10 touch:h-11 touch:w-11 rounded-xl',
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

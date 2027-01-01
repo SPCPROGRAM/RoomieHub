@@ -33,7 +33,9 @@ describe('chore scheduling form', () => {
     const user = userEvent.setup();
     await renderApp('/chores');
     await screen.findByRole('heading', { level: 1, name: 'Tareas y obligaciones' });
-    await user.click(screen.getAllByRole('button', { name: 'Acciones' })[0]!);
+    // pick a weekly chore explicitly: which row comes first depends on the weekday (and the one-off errand)
+    const row = screen.getAllByText('Limpiar baño')[0]!.closest('li')!;
+    await user.click(within(row).getByRole('button', { name: 'Acciones' }));
     await user.click(screen.getByRole('menuitem', { name: 'Editar o eliminar tarea' }));
     const dialog = await screen.findByRole('dialog', { name: 'Editar tarea' });
     expect(within(dialog).getByRole('button', { name: 'Eliminar' })).toBeInTheDocument();

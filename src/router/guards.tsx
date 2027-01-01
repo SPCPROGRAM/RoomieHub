@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState, Spinner } from '@/components/ui/Feedback';
 import { useApartment } from '@/providers/ApartmentProvider';
 import { useAuth } from '@/providers/AuthProvider';
+import type { Modules } from '@/domain/modules';
+import { useModules } from '@/hooks/useModules';
 
 export function FullScreenLoader() {
   const { t } = useTranslation();
@@ -57,4 +59,10 @@ export function RequireApartment({ children }: { children?: ReactNode }) {
   }
   if (!snapshot || snapshot.apartment.id !== apartmentId) return <FullScreenLoader />;
   return children ?? <Outlet />;
+}
+
+/** A switched-off module (Ajustes → Módulos) is not reachable even by URL: it goes home. */
+export function RequireModule({ module, children }: { module: keyof Modules; children: ReactNode }) {
+  const modules = useModules();
+  return modules[module] ? children : <Navigate to="/" replace />;
 }

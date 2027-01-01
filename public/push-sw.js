@@ -13,6 +13,8 @@ self.addEventListener('push', (event) => {
       icon: '/pwa-192x192.png',
       tag: data.tag,
       renotify: Boolean(data.tag),
+      // buttons ("Hecho", "Posponer 30 min"): the app performs them when opened with ?action=
+      actions: Array.isArray(data.actions) ? data.actions.slice(0, 2) : [],
       data: { url: data.url || '/' },
     }),
   );
@@ -20,7 +22,9 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const target = new URL((event.notification.data && event.notification.data.url) || '/', self.location.origin).href;
+  const url = new URL((event.notification.data && event.notification.data.url) || '/', self.location.origin);
+  if (event.action) url.searchParams.set('action', event.action);
+  const target = url.href;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
       for (const client of windows) {

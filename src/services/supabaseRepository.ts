@@ -2,30 +2,46 @@ import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js';
 import { env } from '@/config/env';
 import type {
   ActivityLog,
+  AdhocTask,
   Apartment,
   CalendarEvent,
   Category,
   Chore,
   ChoreAssignment,
   ChoreCompletion,
+  ChoreNudge,
+  Comment,
+  CommentEntity,
   Expense,
   ExpenseShare,
+  HouseNote,
   Invitation,
   InvitationPreview,
   MaintenanceReport,
   Member,
   MemberAbsence,
   Profile,
+  Reaction,
+  ReactionEmoji,
   RotationSettings,
+  RecurringExpense,
   Settlement,
   ShoppingItem,
+  ShoppingTemplate,
   Snapshot,
   UUID,
 } from '@/domain/types';
 import { getSupabase } from '@/lib/supabase';
-import type { Repository, SessionUser } from './repository';
+import { partsForTables, type PartKey, type RecurringInput, type Repository, type SessionUser } from './repository';
 
 const PAGE = 1000;
+
+/** A server still on 0.6 has no owner column: send it only when there is an owner. */
+function withoutEmptyOwner<T extends { owner_id?: UUID | null }>(input: T): T {
+  if (input.owner_id) return input;
+  const { owner_id: _drop, ...rest } = input;
+  return rest as T;
+}
 const PHOTO_BUCKET = 'maintenance-photos';
 const REALTIME_TABLES = [
   'apartment_members',
@@ -34,10 +50,17 @@ const REALTIME_TABLES = [
   'chore_completions',
   'expenses',
   'settlements',
+  'recurring_expenses',
   'calendar_events',
   'shopping_items',
+  'shopping_templates',
   'maintenance_reports',
   'member_absences',
+  'chore_nudges',
+  'house_notes',
+  'adhoc_tasks',
+  'comments',
+  'reactions',
   'activity_logs',
 ] as const;
 
@@ -193,81 +216,105 @@ export class SupabaseRepository implements Repository {
     check(await this.sb.rpc('transfer_ownership', { p_apartment: apartmentId, p_user: userId }));
   }
 
-  async loadSnapshot(apartmentId: UUID): Promise<Snapshot> {
+  async setApartmentModules(apartmentId: UUID, patch: { finances?: boolean; shopping?: boolean }) {
+    check(await this.sb.rpc('set_apartment_modules', { p_apartment: apartmentId, p_finances: patch.finances ?? null, p_shopping: patch.shopping ?? null }));
+  }
+
+  async setMemberRole(apartmentId: UUID, userId: UUID, role: 'admin' | 'member') {
+    check(await this.sb.rpc('set_member_role', { p_apartment: apartmentId, p_user: userId, p_role: role }));
+  }
+
+  /** One loader per part of the snapshot, so realtime changes reload only what changed. */
+  private partLoaders(apartmentId: UUID): { [K in PartKey]: () => Promise<Snapshot[K]> } {
     const sb = this.sb;
     const byApt = (table: string, select = '*') => sb.from(table).select(select).eq('apartment_id', apartmentId);
-
-    const [
-      apartment,
-      members,
-      invitations,
-      categories,
-      rotation,
-      chores,
-      assignments,
-      completions,
-      expenses,
-      shares,
-      settlements,
-      events,
-      shopping,
-      reports,
-      activity,
-      absences,
-    ] = await Promise.all([
-      sb.from('apartments').select('*').eq('id', apartmentId).single().then(check),
-      byApt('apartment_members', '*, profile:profiles(id, display_name, avatar_color)').order('joined_at').then(check),
-      byApt('invitations').is('revoked_at', null).gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).then(check),
-      byApt('categories').order('name').then(check),
-      sb.from('rotation_settings').select('*').eq('apartment_id', apartmentId).single().then(check),
-      byApt('chores').order('created_at').then(check),
-      fetchAll((f, t) => byApt('chore_assignments').order('week_start', { ascending: false }).order('id').range(f, t)),
-      fetchAll((f, t) => byApt('chore_completions').order('completed_at', { ascending: false }).order('id').range(f, t)),
-      fetchAll((f, t) => byApt('expenses').order('spent_on', { ascending: false }).order('id').range(f, t)),
-      fetchAll((f, t) => byApt('expense_shares').order('expense_id').order('user_id').range(f, t)),
-      fetchAll((f, t) => byApt('settlements').order('settled_on', { ascending: false }).order('id').range(f, t)),
-      fetchAll((f, t) => byApt('calendar_events').order('starts_at').order('id').range(f, t)),
-      fetchAll((f, t) => byApt('shopping_items').order('created_at', { ascending: false }).order('id').range(f, t)),
-      byApt('maintenance_reports').order('created_at', { ascending: false }).then(check),
-      byApt('activity_logs').order('created_at', { ascending: false }).limit(300).then(check),
-      // recent and future absences only; tolerated if the table is not there yet (app must not break)
-      byApt('member_absences')
-        .gte('ends_on', new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10))
-        .order('starts_on')
-        .then((r) => (r.error ? [] : r.data)),
-    ]);
-
     type Row = Record<string, unknown>;
+    const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+    // tables added in v0.6+ are tolerated if missing (the app must not break on an older database)
+    const tolerant = <T,>(q: PromiseLike<{ data: unknown; error: PostgrestError | null }>) => Promise.resolve(q).then((r) => (r.error ? [] : (r.data as T[])));
+    return {
+      members: async () => (await byApt('apartment_members', '*, profile:profiles(id, display_name, avatar_color)').order('joined_at').then(check)) as unknown as Member[],
+      categories: async () => ((await byApt('categories').order('name').then(check)) as unknown as Row[]).map((c) => ({ ...c, monthly_budget: toNum(c.monthly_budget) })) as unknown as Category[],
+      chores: async () => (await byApt('chores').order('created_at').then(check)) as unknown as Chore[],
+      assignments: async () => (await fetchAll((f, t) => byApt('chore_assignments').order('week_start', { ascending: false }).order('id').range(f, t))) as unknown as ChoreAssignment[],
+      completions: async () => (await fetchAll((f, t) => byApt('chore_completions').order('completed_at', { ascending: false }).order('id').range(f, t))) as unknown as ChoreCompletion[],
+      expenses: async () =>
+        ((await fetchAll((f, t) => byApt('expenses').order('spent_on', { ascending: false }).order('id').range(f, t))) as unknown as Row[]).map((e) => ({ ...e, amount: Number(e.amount) })) as unknown as Expense[],
+      shares: async () =>
+        ((await fetchAll((f, t) => byApt('expense_shares').order('expense_id').order('user_id').range(f, t))) as unknown as Row[]).map((s) => ({ ...s, amount: Number(s.amount), weight: toNum(s.weight) })) as unknown as ExpenseShare[],
+      settlements: async () =>
+        ((await fetchAll((f, t) => byApt('settlements').order('settled_on', { ascending: false }).order('id').range(f, t))) as unknown as Row[]).map((s) => ({ ...s, amount: Number(s.amount) })) as unknown as Settlement[],
+      events: async () =>
+        ((await fetchAll((f, t) => byApt('calendar_events').order('starts_at').order('id').range(f, t))) as unknown as Row[]).map((e) => ({ ...e, amount: toNum(e.amount) })) as unknown as CalendarEvent[],
+      shopping: async () =>
+        ((await fetchAll((f, t) => byApt('shopping_items').order('created_at', { ascending: false }).order('id').range(f, t))) as unknown as Row[]).map((s) => ({
+          ...s,
+          quantity: Number(s.quantity),
+          estimated_price: toNum(s.estimated_price),
+        })) as unknown as ShoppingItem[],
+      recurring: async () =>
+        (await tolerant<Row>(byApt('recurring_expenses').order('next_on'))).map((r) => ({
+          ...r,
+          amount: Number(r.amount),
+          weights: Array.isArray(r.weights) ? (r.weights as unknown[]).map(Number) : null,
+        })) as unknown as RecurringExpense[],
+      shoppingTemplates: () => tolerant<ShoppingTemplate>(byApt('shopping_templates').order('name')),
+      reports: async () => (await byApt('maintenance_reports').order('created_at', { ascending: false }).then(check)) as unknown as MaintenanceReport[],
+      activity: async () => (await byApt('activity_logs').order('created_at', { ascending: false }).limit(300).then(check)) as unknown as ActivityLog[],
+      // recent and future absences only
+      absences: () => tolerant<MemberAbsence>(byApt('member_absences').gte('ends_on', daysAgo(60).slice(0, 10)).order('starts_on')),
+      // reminders of the last two days (enough to show "reminded today" in any time zone)
+      nudges: () => tolerant<ChoreNudge>(byApt('chore_nudges').gte('sent_on', daysAgo(2).slice(0, 10))),
+      notes: () => tolerant<HouseNote>(byApt('house_notes').order('pinned', { ascending: false }).order('created_at', { ascending: false })),
+      // tasks of the last 60 days and upcoming ones
+      adhoc: () => tolerant<AdhocTask>(byApt('adhoc_tasks').gte('scheduled_at', daysAgo(60)).order('scheduled_at')),
+      // comments and reactions of the last 90 days
+      comments: () => tolerant<Comment>(byApt('comments').gte('created_at', daysAgo(90)).order('created_at').limit(2000)),
+      reactions: () => tolerant<Reaction>(byApt('reactions').gte('created_at', daysAgo(90)).limit(5000)),
+    };
+  }
+
+  async loadSnapshot(apartmentId: UUID): Promise<Snapshot> {
+    const sb = this.sb;
+    const loaders = this.partLoaders(apartmentId);
+    const keys = Object.keys(loaders) as PartKey[];
+    const [apartment, invitations, rotation, ...parts] = await Promise.all([
+      sb.from('apartments').select('*').eq('id', apartmentId).single().then(check),
+      sb
+        .from('invitations')
+        .select('*')
+        .eq('apartment_id', apartmentId)
+        .is('revoked_at', null)
+        .gt('expires_at', new Date().toISOString())
+        .order('created_at', { ascending: false })
+        .then(check),
+      sb.from('rotation_settings').select('*').eq('apartment_id', apartmentId).single().then(check),
+      ...keys.map((k) => loaders[k]()),
+    ]);
     return {
       apartment: apartment as Apartment,
-      members: members as unknown as Member[],
       invitations: invitations as unknown as Invitation[],
-      categories: categories as unknown as Category[],
       rotation: rotation as RotationSettings,
-      chores: chores as unknown as Chore[],
-      assignments: assignments as unknown as ChoreAssignment[],
-      completions: completions as unknown as ChoreCompletion[],
-      expenses: (expenses as unknown as Row[]).map((e) => ({ ...e, amount: Number(e.amount) })) as unknown as Expense[],
-      shares: (shares as unknown as Row[]).map((s) => ({ ...s, amount: Number(s.amount) })) as unknown as ExpenseShare[],
-      settlements: (settlements as unknown as Row[]).map((s) => ({ ...s, amount: Number(s.amount) })) as unknown as Settlement[],
-      events: (events as unknown as Row[]).map((e) => ({ ...e, amount: toNum(e.amount) })) as unknown as CalendarEvent[],
-      shopping: (shopping as unknown as Row[]).map((s) => ({
-        ...s,
-        quantity: Number(s.quantity),
-        estimated_price: toNum(s.estimated_price),
-      })) as unknown as ShoppingItem[],
-      reports: reports as unknown as MaintenanceReport[],
-      absences: absences as unknown as MemberAbsence[],
-      activity: activity as unknown as ActivityLog[],
+      ...(Object.fromEntries(keys.map((k, i) => [k, parts[i]])) as Pick<Snapshot, PartKey>),
       fetchedAt: new Date().toISOString(),
     };
   }
 
-  subscribe(apartmentId: UUID, onChange: () => void) {
+  async loadParts(apartmentId: UUID, tables: readonly string[]): Promise<Partial<Snapshot>> {
+    const keys = partsForTables(tables);
+    if (!keys) return this.loadSnapshot(apartmentId);
+    const loaders = this.partLoaders(apartmentId);
+    const values = await Promise.all(keys.map((k) => loaders[k]()));
+    return { ...Object.fromEntries(keys.map((k, i) => [k, values[i]])), fetchedAt: new Date().toISOString() };
+  }
+
+  subscribe(apartmentId: UUID, onChange: (table?: string) => void) {
     const channel = this.sb.channel(`apartment:${apartmentId}`);
     for (const table of REALTIME_TABLES) {
-      channel.on('postgres_changes', { event: '*', schema: 'public', table, filter: `apartment_id=eq.${apartmentId}` }, onChange);
+      channel.on('postgres_changes', { event: '*', schema: 'public', table, filter: `apartment_id=eq.${apartmentId}` }, () => onChange(table));
     }
+    // modules switched on/off (v0.7): not a part, so everything reloads
+    channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'apartments', filter: `id=eq.${apartmentId}` }, () => onChange('apartments'));
     channel.subscribe();
     return () => {
       void this.sb.removeChannel(channel);
@@ -335,12 +382,101 @@ export class SupabaseRepository implements Repository {
     }
   }
 
+  async nudgeAssignment(assignmentId: UUID) {
+    const { data, error } = await this.sb.rpc('nudge_assignment', { p_assignment: assignmentId });
+    if (error) throw error;
+    return data === 'already' ? ('already' as const) : ('sent' as const);
+  }
+  async offerAssignment(assignmentId: UUID, offer: boolean) {
+    check(await this.sb.rpc('offer_assignment', { p_assignment: assignmentId, p_offer: offer }));
+  }
+  async takeAssignment(assignmentId: UUID) {
+    check(await this.sb.rpc('take_assignment', { p_assignment: assignmentId }));
+  }
+  async setChecklistItem(assignmentId: UUID, index: number, done: boolean) {
+    const data = check(await this.sb.rpc('set_checklist_item', { p_assignment: assignmentId, p_index: index, p_done: done }));
+    return ((data as number[] | null) ?? []).map(Number);
+  }
+  async setCompletionPhoto(assignmentId: UUID, path: string | null) {
+    check(await this.sb.rpc('set_completion_photo', { p_assignment: assignmentId, p_path: path }));
+  }
+  async notifyCover(assignmentIds: UUID[]) {
+    if (assignmentIds.length === 0) return;
+    // best effort: the turns are already reorganised, a missing notice must not look like a failure
+    try {
+      await this.sb.rpc('notify_cover', { p_assignment_ids: assignmentIds });
+    } catch {
+      // ignore
+    }
+  }
+
   // ---------------------------------------------------------------- away from home
   async addAbsence(apartmentId: UUID, input: Parameters<Repository['addAbsence']>[1]): Promise<MemberAbsence> {
     return check(await this.sb.from('member_absences').insert({ apartment_id: apartmentId, ...input }).select('*').single()) as MemberAbsence;
   }
   async deleteAbsence(id: UUID) {
     check(await this.sb.from('member_absences').delete().eq('id', id));
+  }
+  async settleAbsence(id: UUID, changes: { id: UUID; assignee_id: UUID }[]) {
+    const now = new Date().toISOString();
+    // handed over as agreed swaps (swapped_at), so later absence changes never undo them
+    for (const c of changes) {
+      check(await this.sb.from('chore_assignments').update({ assignee_id: c.assignee_id, swapped_at: now }).eq('id', c.id).eq('status', 'pending'));
+    }
+    check(await this.sb.from('member_absences').update({ settled_at: now }).eq('id', id));
+  }
+
+  // ---------------------------------------------------------------- tasks with an exact time
+  async createAdhocTask(apartmentId: UUID, input: Parameters<Repository['createAdhocTask']>[1]): Promise<AdhocTask> {
+    const user = await this.getSession();
+    return check(
+      await this.sb.from('adhoc_tasks').insert({ apartment_id: apartmentId, created_by: user?.id, ...input }).select('*').single(),
+    ) as AdhocTask;
+  }
+  async updateAdhocTask(id: UUID, patch: Parameters<Repository['updateAdhocTask']>[1]) {
+    check(await this.sb.from('adhoc_tasks').update(patch).eq('id', id));
+  }
+  async completeAdhocTask(id: UUID, doneAt: string | null) {
+    check(await this.sb.rpc('complete_adhoc_task', { p_id: id, p_done_at: doneAt }));
+  }
+  async deleteAdhocTask(id: UUID) {
+    check(await this.sb.from('adhoc_tasks').delete().eq('id', id));
+  }
+
+  // ---------------------------------------------------------------- comments & reactions
+  async addComment(apartmentId: UUID, entity: CommentEntity, entityId: UUID, body: string): Promise<Comment> {
+    const user = await this.getSession();
+    return check(
+      await this.sb
+        .from('comments')
+        .insert({ apartment_id: apartmentId, entity_type: entity, entity_id: entityId, author_id: user?.id, body: body.trim() })
+        .select('*')
+        .single(),
+    ) as Comment;
+  }
+  async deleteComment(id: UUID) {
+    check(await this.sb.from('comments').delete().eq('id', id));
+  }
+  async toggleReaction(apartmentId: UUID, entity: CommentEntity, entityId: UUID, emoji: ReactionEmoji) {
+    const user = await this.getSession();
+    if (!user) throw new Error('not_signed_in');
+    const removed = check(
+      await this.sb.from('reactions').delete().eq('entity_type', entity).eq('entity_id', entityId).eq('user_id', user.id).eq('emoji', emoji).select('emoji'),
+    ) as unknown[];
+    if (removed.length > 0) return;
+    check(await this.sb.from('reactions').insert({ apartment_id: apartmentId, entity_type: entity, entity_id: entityId, user_id: user.id, emoji }));
+  }
+
+  // ---------------------------------------------------------------- house board
+  async createNote(apartmentId: UUID, input: Parameters<Repository['createNote']>[1]): Promise<HouseNote> {
+    // created_by defaults to the signed-in user (and RLS requires it)
+    return check(await this.sb.from('house_notes').insert({ apartment_id: apartmentId, ...input }).select('*').single()) as HouseNote;
+  }
+  async updateNote(id: UUID, input: Parameters<Repository['updateNote']>[1]) {
+    check(await this.sb.from('house_notes').update(input).eq('id', id));
+  }
+  async deleteNote(id: UUID) {
+    check(await this.sb.from('house_notes').delete().eq('id', id));
   }
 
   // ---------------------------------------------------------------- finances
@@ -350,17 +486,20 @@ export class SupabaseRepository implements Repository {
       p_amount: input.amount,
       p_paid_by: input.paid_by,
       p_spent_on: input.spent_on,
-      p_participants: input.participants,
+      p_mode: input.split_mode ?? 'equal',
+      p_users: input.participants,
+      p_weights: (input.split_mode ?? 'equal') === 'equal' ? null : (input.weights ?? null),
       p_category: input.category_id,
       p_notes: input.notes,
       p_maintenance_report: input.maintenance_report_id,
+      p_receipt_path: input.receipt_path ?? null,
     };
   }
   async createExpense(apartmentId: UUID, input: Parameters<Repository['createExpense']>[1]) {
-    return check(await this.sb.rpc('create_expense', { p_apartment: apartmentId, ...this.expenseArgs(input) })) as UUID;
+    return check(await this.sb.rpc('create_expense_split', { p_apartment: apartmentId, ...this.expenseArgs(input) })) as UUID;
   }
   async updateExpense(id: UUID, input: Parameters<Repository['updateExpense']>[1]) {
-    check(await this.sb.rpc('update_expense', { p_expense: id, ...this.expenseArgs(input) }));
+    check(await this.sb.rpc('update_expense_split', { p_expense: id, ...this.expenseArgs(input) }));
   }
   async deleteExpense(id: UUID) {
     check(await this.sb.from('expenses').delete().eq('id', id));
@@ -370,6 +509,22 @@ export class SupabaseRepository implements Repository {
   }
   async deleteSettlement(id: UUID) {
     check(await this.sb.from('settlements').delete().eq('id', id));
+  }
+  async respondSettlement(id: UUID, accept: boolean) {
+    check(await this.sb.rpc('respond_settlement', { p_settlement: id, p_accept: accept }));
+  }
+  async createRecurring(apartmentId: UUID, input: RecurringInput) {
+    // next_on is set by the database from anchor_on
+    check(await this.sb.from('recurring_expenses').insert({ apartment_id: apartmentId, ...input, next_on: input.anchor_on }));
+  }
+  async updateRecurring(id: UUID, patch: Partial<RecurringInput> & { paused?: boolean }) {
+    check(await this.sb.from('recurring_expenses').update(patch).eq('id', id));
+  }
+  async deleteRecurring(id: UUID) {
+    check(await this.sb.from('recurring_expenses').delete().eq('id', id));
+  }
+  async generateRecurring(apartmentId: UUID) {
+    return Number(check(await this.sb.rpc('generate_recurring_expenses', { p_apartment: apartmentId })) ?? 0);
   }
 
   // ---------------------------------------------------------------- calendar
@@ -385,10 +540,38 @@ export class SupabaseRepository implements Repository {
 
   // ---------------------------------------------------------------- shopping
   async createShoppingItem(apartmentId: UUID, input: Parameters<Repository['createShoppingItem']>[1]) {
-    check(await this.sb.from('shopping_items').insert({ apartment_id: apartmentId, ...input }));
+    check(await this.sb.from('shopping_items').insert({ apartment_id: apartmentId, ...withoutEmptyOwner(input) }));
+  }
+  async createShoppingItems(apartmentId: UUID, inputs: Parameters<Repository['createShoppingItems']>[1]) {
+    if (inputs.length === 0) return;
+    check(await this.sb.from('shopping_items').insert(inputs.map((i) => ({ apartment_id: apartmentId, ...withoutEmptyOwner(i) }))));
   }
   async updateShoppingItem(id: UUID, input: Parameters<Repository['updateShoppingItem']>[1]) {
     check(await this.sb.from('shopping_items').update(input).eq('id', id));
+  }
+  async shoppingToExpense(apartmentId: UUID, input: Parameters<Repository['shoppingToExpense']>[1]) {
+    return String(
+      check(
+        await this.sb.rpc('shopping_to_expense', {
+          p_apartment: apartmentId,
+          p_items: input.items,
+          p_description: input.description,
+          p_amount: input.amount,
+          p_paid_by: input.paid_by,
+          p_users: input.participants,
+          p_category: input.category_id,
+        }),
+      ),
+    );
+  }
+  async createShoppingTemplate(apartmentId: UUID, input: Parameters<Repository['createShoppingTemplate']>[1]) {
+    check(await this.sb.from('shopping_templates').insert({ apartment_id: apartmentId, ...input }));
+  }
+  async updateShoppingTemplate(id: UUID, patch: Parameters<Repository['updateShoppingTemplate']>[1]) {
+    check(await this.sb.from('shopping_templates').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id));
+  }
+  async deleteShoppingTemplate(id: UUID) {
+    check(await this.sb.from('shopping_templates').delete().eq('id', id));
   }
   async setPurchased(item: { id: UUID }, purchased: boolean, userId: UUID) {
     const patch = purchased

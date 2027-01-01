@@ -9,7 +9,7 @@ export function initials(name: string): string {
   return (parts[0]![0]! + parts[parts.length - 1]![0]!).toUpperCase();
 }
 
-const SIZES = { xs: 'h-5 w-5 text-[9px]', sm: 'h-7 w-7 text-[11px]', md: 'h-9 w-9 text-xs', lg: 'h-12 w-12 text-sm' } as const;
+const SIZES = { xs: 'h-5 w-5 text-[9px]', sm: 'h-7 w-7 text-2xs', md: 'h-9 w-9 text-xs', lg: 'h-12 w-12 text-sm' } as const;
 
 export function Avatar({ name, color, size = 'md', className, ring }: { name: string; color?: string | null; size?: keyof typeof SIZES; className?: string; ring?: boolean }) {
   return (

@@ -11,7 +11,6 @@ import { formatAmountPlain, parseMoneyInput } from '@/domain/money';
 import { eventSchema, type EventValues } from '@/domain/schemas';
 import type { CalendarEvent, ISODate } from '@/domain/types';
 import type { Household } from '@/hooks/useHousehold';
-import { features } from '@/config/features';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const timeOf = (ts: string) => {
@@ -53,7 +52,7 @@ export function EventFormSheet({ h, open, onClose, event, defaultDate }: { h: Ho
       all_day: v.allDay,
       recurrence: v.recurrence,
       remind_minutes_before: v.remind === 'none' ? null : Number(v.remind),
-      amount: features.finances ? (v.kind === 'payment' && v.amount ? parseMoneyInput(v.amount) : null) : (event?.amount ?? null),
+      amount: h.modules.finances ? (v.kind === 'payment' && v.amount ? parseMoneyInput(v.amount) : null) : (event?.amount ?? null),
       visibility: v.visibility,
     };
     const r = await h.run((repo) => (event ? repo.updateEvent(event.id, input) : repo.createEvent(h.snap.apartment.id, input)), { success: t('calendar.saved') });
@@ -84,7 +83,7 @@ export function EventFormSheet({ h, open, onClose, event, defaultDate }: { h: Ho
           <Field label={t('calendar.kind')}>
             {(p) => (
               <Select {...p} {...register('kind')}>
-                {(['event', 'payment', 'reminder', 'maintenance'] as const).filter((k) => features.finances || k !== 'payment' || event?.kind === 'payment').map((k) => (
+                {(['event', 'payment', 'reminder', 'maintenance'] as const).filter((k) => h.modules.finances || k !== 'payment' || event?.kind === 'payment').map((k) => (
                   <option key={k} value={k}>
                     {t(`calendar.kinds.${k}`)}
                   </option>
@@ -107,7 +106,7 @@ export function EventFormSheet({ h, open, onClose, event, defaultDate }: { h: Ho
             </Field>
           </div>
         )}
-        {features.finances && kind === 'payment' && (
+        {h.modules.finances && kind === 'payment' && (
           <Field label={t('calendar.paymentAmount')} optional error={formState.errors.amount?.message}>
             {(p) => <MoneyInput {...p} currency={h.snap.apartment.currency} locale={h.intl} {...register('amount')} />}
           </Field>

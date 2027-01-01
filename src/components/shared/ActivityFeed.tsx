@@ -1,17 +1,14 @@
 import { ArrowLeftRight, CheckCircle2, CircleDot, HandCoins, Home, Pencil, PlusCircle, Trash2, UserPlus, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { features } from '@/config/features';
 import { formatRelative } from '@/domain/dates';
 import type { ActivityLog } from '@/domain/types';
 import type { Household } from '@/hooks/useHousehold';
 import { Avatar } from '../ui/Avatar';
 import { EmptyState } from '../ui/Feedback';
 
-/** Activity from hidden modules is kept in the database but not shown. */
-const HIDDEN_ENTITIES = new Set<string>([
-  ...(features.finances ? [] : ['expense', 'settlement']),
-  ...(features.shopping ? [] : ['shopping_item']),
-]);
+/** Activity of a switched-off module stays in the database but out of the feed (it comes back when switched on). */
+const hiddenEntities = (m: Household['modules']) =>
+  new Set<string>([...(m.finances ? [] : ['expense', 'settlement']), ...(m.shopping ? [] : ['shopping_item'])]);
 
 const ICONS: Record<string, LucideIcon> = {
   created: PlusCircle,
@@ -47,7 +44,8 @@ export function useActivityText(h: Household) {
 export function ActivityFeed({ h, items, limit }: { h: Household; items: ActivityLog[]; limit?: number }) {
   const { t } = useTranslation();
   const text = useActivityText(h);
-  const visible = items.filter((log) => !HIDDEN_ENTITIES.has(log.entity_type));
+  const hidden = hiddenEntities(h.modules);
+  const visible = items.filter((log) => !hidden.has(log.entity_type));
   const list = limit ? visible.slice(0, limit) : visible;
   if (list.length === 0) return <EmptyState compact icon={<Home className="h-5 w-5" />} title={t('activity.empty')} />;
   return (

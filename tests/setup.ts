@@ -30,5 +30,5 @@ afterEach(async () => {
 // Testing Library's default 1 s wait, which made findBy* fail at random. Give it more room.
 if (typeof window !== 'undefined') {
   const { configure } = await import('@testing-library/react');
-  configure({ asyncUtilTimeout: 5000 });
+  configure({ asyncUtilTimeout: 10_000 }); // 5 s → 10 s in v0.7: the suite grew
 }

@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { parseMoneyInput } from './money';
 
+// No `new Function` JIT: the production CSP (script-src 'self') would report zod's eval probe as a violation.
+z.config({ jitless: true });
+
 // Form schemas. Messages are i18n keys resolved by <FieldError>.
 // Form values stay as strings (what inputs produce) and are converted on submit.
 
@@ -71,16 +74,21 @@ export const choreSchema = z.object({
   title: required(100),
   description: optionalText(500),
   categoryId: z.string(),
-  frequency: z.enum(['daily', 'twice_weekly', 'weekly', 'biweekly', 'monthly', 'custom_days']),
+  frequency: z.enum(['daily', 'twice_weekly', 'weekly', 'biweekly', 'monthly', 'custom_days', 'once']),
+  /** Date of a one-off task (only used when frequency is 'once'). */
+  dueOn: z.string(),
   scheduleDays: z.array(z.string()),
   rotationMode: z.enum(['weekly', 'per_occurrence', 'fixed']),
   fixedAssigneeId: z.string(),
   participantIds: z.array(z.string()),
   dueWeekday: z.string().regex(/^[1-7]$/, 'validation.required'),
   effort: z.string().regex(/^[1-5]$/, 'validation.required'),
+  /** Steps, one per line (at most 12 are kept). */
+  checklist: z.string().max(1200).optional(),
 })
   .refine((v) => v.frequency !== 'custom_days' || v.scheduleDays.length > 0, { path: ['scheduleDays'], message: 'validation.pickDays' })
-  .refine((v) => v.rotationMode !== 'fixed' || v.fixedAssigneeId !== '', { path: ['fixedAssigneeId'], message: 'validation.pickPerson' });
+  .refine((v) => v.rotationMode !== 'fixed' || v.fixedAssigneeId !== '', { path: ['fixedAssigneeId'], message: 'validation.pickPerson' })
+  .refine((v) => v.frequency !== 'once' || /^\d{4}-\d{2}-\d{2}$/.test(v.dueOn), { path: ['dueOn'], message: 'validation.required' });
 
 export const expenseSchema = z
   .object({

@@ -1,4 +1,5 @@
 import { Suspense, useState } from 'react';
+import { ErrorBoundary } from '@/components/feedback/ErrorBoundary';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { Building2, ChevronsUpDown, LogOut, MoreHorizontal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -10,9 +11,12 @@ import { Celebration } from '../feedback/Celebration';
 import { Avatar } from '../ui/Avatar';
 import { PageSkeleton } from '../ui/Feedback';
 import { Sheet } from '../ui/Sheet';
-import { NAV_ITEMS, navItemFor } from './navItems';
+import { navItemFor, navItems } from './navItems';
+import { useModules } from '@/hooks/useModules';
 import { LanguageSwitch, ThemeSwitch } from './PreferenceControls';
 import { ReminderWatcher } from './ReminderWatcher';
+import { AdhocLayer } from '@/features/tasks/AdhocLayer';
+import { OnboardingProvider } from '@/features/onboarding/OnboardingProvider';
 import { DemoBanner, InstallButton, OfflineBanner } from './StatusBanners';
 
 function ApartmentSwitcher() {
@@ -27,7 +31,7 @@ function ApartmentSwitcher() {
         type="button"
         onClick={() => setOpen(true)}
         className="flex w-full items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2.5 text-left hover:bg-sunken"
-        aria-label={t('onboarding.switchApartment')}
+        aria-label={`${current?.name ?? ''} · ${t('onboarding.switchApartment')}`}
       >
         <Building2 className="h-4 w-4 shrink-0 text-brand-600 dark:text-brand-300" aria-hidden />
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{current?.name}</span>
@@ -72,6 +76,7 @@ function ApartmentSwitcher() {
 function Sidebar() {
   const { t } = useTranslation();
   const { profile, signOut } = useAuth();
+  const items = navItems(useModules());
   return (
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-surface/60 px-4 py-5 lg:flex">
       <Logo className="px-2" />
@@ -79,12 +84,13 @@ function Sidebar() {
         <ApartmentSwitcher />
       </div>
       <nav aria-label={t('nav.mainNav')} className="mt-6 flex-1 space-y-1">
-        {NAV_ITEMS.map(({ to, labelKey, icon: Icon, section }) => (
+        {items.map(({ to, labelKey, icon: Icon, section }) => (
           <NavLink
             key={to}
             to={to}
             end={to === '/'}
             data-section={section}
+            data-tour={`nav-${section}`}
             className={({ isActive }) =>
               cn(
                 'pressable group flex items-center gap-3 rounded-xl px-2 py-2 text-sm font-medium',
@@ -117,7 +123,7 @@ function Sidebar() {
         <div className="flex items-center gap-3 rounded-xl px-2 py-1">
           {profile && <Avatar name={profile.display_name} color={profile.avatar_color} size="sm" />}
           <span className="min-w-0 flex-1 truncate text-sm font-medium">{profile?.display_name}</span>
-          <button type="button" onClick={() => void signOut()} className="grid h-8 w-8 place-items-center rounded-lg text-subtle hover:bg-sunken hover:text-ink" title={t('nav.signOut')} aria-label={t('nav.signOut')}>
+          <button type="button" onClick={() => void signOut()} className="touch-target grid h-8 w-8 place-items-center rounded-lg text-subtle hover:bg-sunken hover:text-ink" title={t('nav.signOut')} aria-label={t('nav.signOut')}>
             <LogOut className="h-4 w-4" />
           </button>
         </div>
@@ -133,9 +139,10 @@ function MobileTopBar() {
     <header className="safe-top sticky top-0 z-30 border-b border-line bg-canvas/85 backdrop-blur-md lg:hidden">
       <div className="flex h-14 items-center gap-3 px-4">
         <LogoMark className="h-8 w-8" />
-        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-tight">{snapshot?.apartment.name}</span>
-        <NavLink to="/settings" aria-label={profile?.display_name ?? 'profile'}>
+        <span className="min-w-0 flex-1 truncate text-md font-semibold tracking-tight">{snapshot?.apartment.name}</span>
+        <NavLink to="/settings" className="touch-target rounded-full">
           {profile && <Avatar name={profile.display_name} color={profile.avatar_color} size="sm" />}
+          <span className="sr-only">{profile?.display_name ?? 'profile'}</span>
         </NavLink>
       </div>
     </header>
@@ -147,12 +154,13 @@ function BottomNav() {
   const { signOut } = useAuth();
   const location = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
-  const primary = NAV_ITEMS.filter((i) => i.primary);
-  const secondary = NAV_ITEMS.filter((i) => !i.primary);
+  const items = navItems(useModules());
+  const primary = items.filter((i) => i.primary);
+  const secondary = items.filter((i) => !i.primary);
   const moreActive = secondary.some((i) => location.pathname.startsWith(i.to));
 
   const itemClass = (active: boolean) =>
-    cn('flex flex-1 flex-col items-center gap-0.5 pb-1.5 pt-2 text-[11px] font-medium transition-colors', active ? 'font-semibold text-(--accent-ink)' : 'text-subtle');
+    cn('flex flex-1 flex-col items-center gap-0.5 pb-1.5 pt-2 text-2xs font-medium transition-colors', active ? 'font-semibold text-(--accent-ink)' : 'text-subtle');
   const pillClass = (active: boolean) =>
     cn('grid h-8 w-14 place-items-center rounded-full transition-all duration-300', active ? 'animate-nudge bg-(--accent-soft)' : 'scale-90');
 
@@ -161,7 +169,7 @@ function BottomNav() {
       <nav aria-label={t('nav.mainNav')} className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 backdrop-blur-md lg:hidden">
         <div className="mx-auto flex max-w-lg">
           {primary.map(({ to, labelKey, icon: Icon, section }) => (
-            <NavLink key={to} to={to} end={to === '/'} data-section={section} className={({ isActive }) => itemClass(isActive)}>
+            <NavLink key={to} to={to} end={to === '/'} data-section={section} data-tour={`nav-${section}`} className={({ isActive }) => itemClass(isActive)}>
               {({ isActive }) => (
                 <>
                   <span className={pillClass(isActive)}>
@@ -172,7 +180,7 @@ function BottomNav() {
               )}
             </NavLink>
           ))}
-          <button type="button" onClick={() => setMoreOpen(true)} data-section={navItemFor(location.pathname).section} className={itemClass(moreActive)} aria-haspopup="dialog">
+          <button type="button" onClick={() => setMoreOpen(true)} data-section={navItemFor(location.pathname).section} data-tour="nav-more" className={itemClass(moreActive)} aria-haspopup="dialog">
             <span className={pillClass(moreActive)}>
               <MoreHorizontal className="h-5 w-5" aria-hidden />
             </span>
@@ -220,24 +228,29 @@ export function AppShell() {
   const location = useLocation();
   const section = navItemFor(location.pathname).section;
   return (
+    <OnboardingProvider>
     <div className="flex min-h-dvh">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <MobileTopBar />
         <DemoBanner />
         <OfflineBanner />
-        <main data-section={section} className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8">
+        <main data-section={section} className="mx-auto w-full max-w-6xl flex-1 px-4 pb-[calc(10rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8">
           {/* keyed by path: every screen change replays a short slide-in */}
           <div key={location.pathname} className="animate-page">
-            <Suspense fallback={<PageSkeleton />}>
-              <Outlet />
-            </Suspense>
+            <ErrorBoundary>
+              <Suspense fallback={<PageSkeleton />}>
+                <Outlet />
+              </Suspense>
+            </ErrorBoundary>
           </div>
         </main>
       </div>
       <BottomNav />
       <ReminderWatcher />
+      <AdhocLayer />
       <Celebration />
     </div>
+    </OnboardingProvider>
   );
 }

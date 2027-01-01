@@ -1,5 +1,5 @@
-import { coverFor, isAway, type AbsenceRange } from './absences';
-import { addDays, dateOfTimestamp, diffWeeks, startOfWeek } from './dates';
+import { coverFor, isAway, isEmptyHouseOn, isSoloOn, type AbsenceRange } from './absences';
+import { addDays, dateOfTimestamp, diffWeeks, isoWeekday, startOfWeek } from './dates';
 import type { Chore, ChoreAssignment, ChoreFrequency, ISODate, NewAssignment, RotationSettings, UUID } from './types';
 
 /**
@@ -22,11 +22,14 @@ export const FREQUENCY_INTERVAL_WEEKS: Record<ChoreFrequency, number> = {
   biweekly: 2,
   monthly: 4,
   custom_days: 1,
+  once: 1,
 };
 
 /** ISO weekdays (1 = Monday) on which the occurrences of a chore fall within its week. */
-export function occurrenceWeekdays(chore: Pick<Chore, 'frequency' | 'due_weekday'> & { schedule_days?: number[] | null }): number[] {
+export function occurrenceWeekdays(chore: Pick<Chore, 'frequency' | 'due_weekday'> & { schedule_days?: number[] | null; due_on?: ISODate | null }): number[] {
   switch (chore.frequency) {
+    case 'once':
+      return [chore.due_on ? isoWeekday(chore.due_on) : chore.due_weekday];
     case 'daily':
       return [1, 2, 3, 4, 5, 6, 7];
     case 'twice_weekly':
@@ -46,7 +49,9 @@ export function choreFirstWeek(chore: Pick<Chore, 'created_at'>, anchorWeek: ISO
 }
 
 /** Cycle number of a chore in `week`, or null when the chore is not scheduled that week. */
-export function cycleIndex(chore: Pick<Chore, 'created_at' | 'frequency'>, weekStart: ISODate, anchorWeek: ISODate): number | null {
+export function cycleIndex(chore: Pick<Chore, 'created_at' | 'frequency'> & { due_on?: ISODate | null }, weekStart: ISODate, anchorWeek: ISODate): number | null {
+  // a one-off task happens only in the week of its date
+  if (chore.frequency === 'once') return chore.due_on && startOfWeek(chore.due_on) === startOfWeek(weekStart) ? 0 : null;
   const first = choreFirstWeek(chore, anchorWeek);
   const weeks = diffWeeks(weekStart, first);
   if (weeks < 0) return null;
@@ -165,10 +170,19 @@ export interface Repetition {
  * someone left), looking at the latest cycles. Daily/twice-weekly chores are judged by the
  * person who had the first occurrence of each week.
  */
-export function detectRepetitions(assignments: readonly ChoreAssignment[], threshold: number): Repetition[] {
+export function detectRepetitions(
+  assignments: readonly ChoreAssignment[],
+  threshold: number,
+  opts?: { absences?: readonly AbsenceRange[]; memberIds?: readonly UUID[] },
+): Repetition[] {
   const byChore = new Map<UUID, Map<string, UUID>>();
   for (const a of assignments) {
     if (a.occurrence !== 0 || a.status === 'skipped') continue;
+    // ignore turns reassigned due to absences or while someone was home alone / house empty
+    if (opts?.absences?.length) {
+      if (a.assignee_id !== a.original_assignee_id && a.swapped_at === null && isAway(opts.absences, a.original_assignee_id, a.due_date)) continue;
+      if (opts.memberIds && (isSoloOn(opts.memberIds, opts.absences, a.due_date) || isEmptyHouseOn(opts.memberIds, opts.absences, a.due_date))) continue;
+    }
     let weeks = byChore.get(a.chore_id);
     if (!weeks) byChore.set(a.chore_id, (weeks = new Map()));
     weeks.set(a.week_start, a.assignee_id);
