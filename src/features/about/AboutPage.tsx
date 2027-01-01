@@ -4,10 +4,10 @@ import { Code2, ExternalLink, Heart, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { LogoMark } from '@/components/brand/Logo';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { Badge } from '@/components/ui/Badge';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
-import { APP_VERSION, CHANGELOG, CREDITS } from '@/config/changelog';
+import { APP_VERSION, CHANGELOG, CREDITS, RELEASE_KIND_PILL, releaseEntries } from '@/config/changelog';
 import { formatDate } from '@/domain/dates';
+import { cn } from '@/lib/cn';
 import { useAuth } from '@/providers/AuthProvider';
 import { usePreferences } from '@/providers/PreferencesProvider';
 import { ErrorLogCard } from './ErrorLogCard';
@@ -69,26 +69,45 @@ export default function AboutPage() {
         <Card id="novedades" className="scroll-mt-20">
           <CardHeader title={t('about.whatsNew')} icon={<Sparkles className="h-4.5 w-4.5" />} />
           <CardBody>
-            <ol className="space-y-6">
-              {CHANGELOG.map((release, i) => (
-                <li key={release.version} className="relative border-l-2 border-line pl-5">
-                  <span className={`absolute -left-[7px] top-1.5 h-3 w-3 rounded-full ${i === 0 ? 'bg-brand-500' : 'bg-line'}`} aria-hidden />
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="tabular text-md font-semibold">v{release.version}</h2>
-                    {release.channel === 'beta' && <Badge tone="warning">Beta</Badge>}
-                    {i === 0 && <Badge tone="brand">{t('about.current')}</Badge>}
-                    <span className="text-xs text-muted">{t('about.released', { date: formatDate(release.date, intl, { dateStyle: 'long' }) })}</span>
-                  </div>
-                  <ul className="mt-3 space-y-2">
-                    {release.changes[language].map((change) => (
-                      <li key={change} className="flex gap-2 text-sm text-ink">
-                        <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" aria-hidden />
-                        {change}
-                      </li>
-                    ))}
-                  </ul>
-                </li>
-              ))}
+            <ol className="relative space-y-8 before:absolute before:bottom-3 before:left-[5px] before:top-3 before:w-px before:bg-line">
+              {CHANGELOG.map((release, i) => {
+                const entries = releaseEntries(release, language);
+                return (
+                  <li key={release.version} className="relative pl-6">
+                    <span
+                      className={cn(
+                        'absolute top-1.5 rounded-full',
+                        i === 0 ? 'left-0 h-3 w-3 bg-emerald-500 ring-4 ring-emerald-500/20' : 'left-[1px] h-2.5 w-2.5 bg-subtle/50',
+                      )}
+                      aria-hidden
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="tabular text-base font-bold tracking-tight text-ink">v{release.version}</h2>
+                      {release.channel === 'beta' && (
+                        <span className="rounded-md bg-amber-500/15 px-2 py-0.5 text-2xs font-semibold text-amber-700 ring-1 ring-inset ring-amber-500/25 dark:text-amber-300">
+                          Beta
+                        </span>
+                      )}
+                      {i === 0 && (
+                        <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-2xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-500/25 dark:text-emerald-300">
+                          {t('about.current')}
+                        </span>
+                      )}
+                      <span className="text-xs text-muted">{t('about.released', { date: formatDate(release.date, intl, { dateStyle: 'long' }) })}</span>
+                    </div>
+                    <ul className="mt-3.5 space-y-3">
+                      {entries.map((entry) => (
+                        <li key={entry.text} className="flex items-start gap-2.5 text-sm leading-relaxed text-ink/90">
+                          <span className={cn('mt-0.5 inline-flex shrink-0 items-center whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-semibold tracking-tight', RELEASE_KIND_PILL[entry.kind])}>
+                            {t(`about.kind.${entry.kind}`)}
+                          </span>
+                          <span className="min-w-0 flex-1">{entry.text}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                );
+              })}
             </ol>
           </CardBody>
         </Card>

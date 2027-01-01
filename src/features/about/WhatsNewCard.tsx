@@ -4,9 +4,10 @@ import { Sparkles, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import { CURRENT_RELEASE } from '@/config/changelog';
+import { CURRENT_RELEASE, RELEASE_KIND_PILL, releaseEntries } from '@/config/changelog';
 import { shouldShowWhatsNew } from '@/domain/whatsNew';
 import { useOnboarding } from '@/features/onboarding/onboardingContext';
+import { cn } from '@/lib/cn';
 import { useAuth } from '@/providers/AuthProvider';
 
 export const SEEN_VERSION_KEY = 'rh.seenVersion';
@@ -46,7 +47,7 @@ export function useWhatsNew() {
     saveSeen(version);
     setSeen(version);
   };
-  const highlights = (i18n.language.startsWith('en') ? CURRENT_RELEASE.changes.en : CURRENT_RELEASE.changes.es).slice(0, 3);
+  const highlights = releaseEntries(CURRENT_RELEASE, i18n.language.startsWith('en') ? 'en' : 'es').slice(0, 3);
   return { show, version, dismiss, highlights };
 }
 
@@ -64,10 +65,13 @@ export function WhatsNewCardView({ state }: { state: WhatsNewState }) {
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-md font-semibold">{t('whatsNewNotice.title', { version: state.version })}</p>
-        <ul className="mt-1 list-disc space-y-1 pl-4 text-sm text-muted">
+        <ul className="mt-2 space-y-1.5 text-sm text-muted">
           {state.highlights.map((c) => (
-            <li key={c} className="line-clamp-2">
-              {c}
+            <li key={c.text} className="flex items-start gap-2">
+              <span className={cn('mt-0.5 inline-flex shrink-0 items-center whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-semibold tracking-tight', RELEASE_KIND_PILL[c.kind])}>
+                {t(`about.kind.${c.kind}`)}
+              </span>
+              <span className="line-clamp-2 min-w-0 flex-1">{c.text}</span>
             </li>
           ))}
         </ul>

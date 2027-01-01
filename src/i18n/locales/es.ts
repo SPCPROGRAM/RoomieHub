@@ -9,6 +9,7 @@ const es = {
     whatsNew: '¿Qué hay de nuevo?',
     current: 'Actual',
     released: 'Publicada el {{date}}',
+    kind: { feature: 'Novedad', improvement: 'Mejora', fix: 'Bug · Solucionado' },
   },
   whatsNewNotice: {
     title: 'RoomieHub se actualizó a la {{version}}',

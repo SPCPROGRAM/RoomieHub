@@ -13,6 +13,7 @@ const en: Shape<typeof es> = {
     whatsNew: "What's new?",
     current: 'Current',
     released: 'Released on {{date}}',
+    kind: { feature: 'New', improvement: 'Improved', fix: 'Bug · Fixed' },
   },
   whatsNewNotice: {
     title: 'RoomieHub was updated to {{version}}',
