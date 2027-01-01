@@ -87,7 +87,7 @@ jobs:
           done
           echo "::error::El sitio no muestra la versión nueva después de 2 minutos"; exit 1
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.guard.outputs.go == 'true' && steps.guard.outputs.dry != 'true'
         with:
           ref: main
