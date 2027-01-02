@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Tags, Trash2 } from 'lucide-react';
+import { Plus, Tags, Trash2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
@@ -87,39 +87,73 @@ export function CategoriesCard({ h }: { h: Household }) {
         />
         )}
         {scope === 'expense' && <p className="text-xs text-subtle">{t('finances.budget.hint')}</p>}
-        <ul className="space-y-1.5">
-          {list.map((c) => (
-            <li key={c.id} className="flex items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-sunken/60">
-              <button
-                type="button"
-                className={cn('touch-target h-4 w-4 shrink-0 rounded-full', paletteOf(c.color).dot)}
-                title={t('settings.color')}
-                aria-label={t('settings.color')}
-                disabled={!h.canWrite}
-                onClick={() => {
-                  const next = PALETTE[(PALETTE.indexOf(c.color) + 1) % PALETTE.length]!;
-                  void h.run((repo) => repo.updateCategory(c.id, { color: next }));
-                }}
-              />
-              <span className="min-w-0 flex-1 truncate text-sm">{c.name}</span>
-              {scope === 'expense' && <BudgetInput key={`${c.id}-${c.monthly_budget ?? 0}`} h={h} category={c} />}
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 hover:text-rose-600"
-                disabled={!h.canWrite}
-                aria-label={t('common.delete')}
-                onClick={async () => {
-                  if (await confirm({ title: t('common.delete'), message: t('settings.deleteCategoryConfirm'), danger: true, confirmLabel: t('common.delete') })) {
-                    await h.run((repo) => repo.deleteCategory(c.id));
-                  }
-                }}
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </li>
-          ))}
-        </ul>
+        {scope === 'expense' ? (
+          <ul className="space-y-1.5">
+            {list.map((c) => (
+              <li key={c.id} className="flex items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-sunken/60">
+                <button
+                  type="button"
+                  className={cn('touch-target h-4 w-4 shrink-0 rounded-full', paletteOf(c.color).dot)}
+                  title={t('settings.color')}
+                  aria-label={t('settings.color')}
+                  disabled={!h.canWrite}
+                  onClick={() => {
+                    const next = PALETTE[(PALETTE.indexOf(c.color) + 1) % PALETTE.length]!;
+                    void h.run((repo) => repo.updateCategory(c.id, { color: next }));
+                  }}
+                />
+                <span className="min-w-0 flex-1 truncate text-sm">{c.name}</span>
+                <BudgetInput key={`${c.id}-${c.monthly_budget ?? 0}`} h={h} category={c} />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 hover:text-rose-600"
+                  disabled={!h.canWrite}
+                  aria-label={t('common.delete')}
+                  onClick={async () => {
+                    if (await confirm({ title: t('common.delete'), message: t('settings.deleteCategoryConfirm'), danger: true, confirmLabel: t('common.delete') })) {
+                      await h.run((repo) => repo.deleteCategory(c.id));
+                    }
+                  }}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <ul className="flex flex-wrap gap-2">
+            {list.map((c) => (
+              <li key={c.id} className="inline-flex items-center gap-2 rounded-full border border-line bg-sunken/60 py-1.5 pl-3 pr-2 text-sm">
+                <button
+                  type="button"
+                  className={cn('touch-target h-3.5 w-3.5 shrink-0 rounded-full', paletteOf(c.color).dot)}
+                  title={t('settings.color')}
+                  aria-label={t('settings.color')}
+                  disabled={!h.canWrite}
+                  onClick={() => {
+                    const next = PALETTE[(PALETTE.indexOf(c.color) + 1) % PALETTE.length]!;
+                    void h.run((repo) => repo.updateCategory(c.id, { color: next }));
+                  }}
+                />
+                <span className="font-medium text-ink">{c.name}</span>
+                <button
+                  type="button"
+                  disabled={!h.canWrite}
+                  aria-label={`${t('common.delete')}: ${c.name}`}
+                  className="touch-target grid h-5 w-5 place-items-center rounded-full text-subtle hover:bg-sunken hover:text-rose-600 disabled:opacity-40"
+                  onClick={async () => {
+                    if (await confirm({ title: t('common.delete'), message: t('settings.deleteCategoryConfirm'), danger: true, confirmLabel: t('common.delete') })) {
+                      await h.run((repo) => repo.deleteCategory(c.id));
+                    }
+                  }}
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="space-y-3 border-t border-line pt-4">
           <div className="flex gap-2">
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('settings.newCategory')} aria-label={t('settings.categoryName')} maxLength={40} aria-invalid={Boolean(error)} />

@@ -68,6 +68,7 @@ describe('quick guide (v0.7)', () => {
   it('Ajustes → Ayuda replays the guide', async () => {
     localStorage.clear();
     await renderApp('/settings');
+    await userEvent.click(await screen.findByRole('button', { name: /Ayuda e información/ }));
     expect(await screen.findByText('¿Qué pasa si no tengo conexión?')).toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', { name: 'Ver guía rápida otra vez' }));
     expect(await screen.findByRole('dialog', { name: 'Te damos la bienvenida a RoomieHub' })).toBeInTheDocument();

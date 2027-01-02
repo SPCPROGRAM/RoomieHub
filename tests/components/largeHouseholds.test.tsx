@@ -93,6 +93,7 @@ describe('large households (v0.7)', () => {
   it('the owner names an admin, who can then moderate comments', async () => {
     const user = userEvent.setup();
     const { repo } = await renderApp('/settings');
+    await user.click(await screen.findByRole('button', { name: /Miembros y apartamento/ }));
     await screen.findByRole('heading', { name: 'Integrantes' });
     const mateo = screen.getAllByText('Mateo (demo)').map((n) => n.closest('li')).find(Boolean) as HTMLElement;
     await user.click(within(mateo).getByRole('button', { name: 'Hacer administrador' }));
@@ -108,7 +109,9 @@ describe('large households (v0.7)', () => {
   });
 
   it('a plain member cannot name admins nor delete others’ comments', async () => {
+    const user = userEvent.setup();
     const { repo } = await renderApp('/settings', { signedInAs: SOFIA.id });
+    await user.click(await screen.findByRole('button', { name: /Miembros y apartamento/ }));
     await screen.findByRole('heading', { name: 'Integrantes' });
     expect(screen.queryByRole('button', { name: 'Hacer administrador' })).toBeNull();
     await expect(repo.setMemberRole(dbOf(repo).apartments[0]!.id, MATEO.id, 'admin')).rejects.toThrow();
