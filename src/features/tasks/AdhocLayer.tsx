@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useRef } from 'react';
-import { AlarmClockPlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useLocation, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { isOpen } from '@/domain/adhoc';
 import { useHousehold } from '@/hooks/useHousehold';
 import { useApartment } from '@/providers/ApartmentProvider';
@@ -12,11 +11,8 @@ import { completeTask, snoozeTask, tasksOf } from './taskActions';
 const AdhocTaskSheet = lazy(() => import('./AdhocTaskSheet').then((m) => ({ default: m.AdhocTaskSheet })));
 const TaskDetailSheet = lazy(() => import('./TaskDetailSheet').then((m) => ({ default: m.TaskDetailSheet })));
 
-/** Screens with the floating "Marcar tarea" button. */
-const FAB_PATHS = ['/', '/chores', '/calendar'];
-
 /**
- * Tasks with an exact time, app-wide: the floating button and its form (?mark=1), the task detail
+ * Tasks with an exact time, app-wide: the quick-add form (?mark=1), the task detail
  * (?task=<id>) and the push-notification buttons (?task=<id>&action=done|snooze).
  */
 export function AdhocLayer() {
@@ -29,7 +25,6 @@ function AdhocLayerInner() {
   const { t } = useTranslation();
   const h = useHousehold();
   const toast = useToast();
-  const location = useLocation();
   const [params, setParams] = useSearchParams();
   const marking = params.get('mark') === '1';
   const taskId = params.get('task');
@@ -63,32 +58,10 @@ function AdhocLayerInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once per (task, action)
   }, [taskId, action, task]);
 
-  const showFab = FAB_PATHS.includes(location.pathname) && !marking && !taskId;
-
   return (
-    <>
-      {showFab && (
-        <button
-          type="button"
-          data-section="chores"
-          data-tour="mark"
-          onClick={() =>
-            setParams((p) => {
-              p.set('mark', '1');
-              return p;
-            })
-          }
-          disabled={!h.canWrite}
-          className="pressable animate-pop fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-30 inline-flex h-14 items-center gap-2 rounded-full bg-brand-600 px-5 font-semibold text-white shadow-float hover:bg-brand-700 active:bg-brand-800 disabled:opacity-60 dark:bg-brand-400 dark:text-brand-950 dark:hover:bg-brand-300 lg:bottom-8 lg:right-8"
-        >
-          <AlarmClockPlus className="h-5 w-5" aria-hidden />
-          {t('tasks.mark')}
-        </button>
-      )}
-      <Suspense fallback={null}>
-        {marking && <AdhocTaskSheet h={h} open onClose={() => clear('mark')} />}
-        {task && !action && <TaskDetailSheet h={h} task={task} onClose={() => clear('task', 'action')} />}
-      </Suspense>
-    </>
+    <Suspense fallback={null}>
+      {marking && <AdhocTaskSheet h={h} open onClose={() => clear('mark')} />}
+      {task && !action && <TaskDetailSheet h={h} task={task} onClose={() => clear('task', 'action')} />}
+    </Suspense>
   );
 }

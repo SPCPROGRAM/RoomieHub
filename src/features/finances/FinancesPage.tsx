@@ -87,6 +87,20 @@ export default function FinancesPage() {
         : h.fullNameOf(a.user_id).localeCompare(h.fullNameOf(b.user_id)),
     );
 
+  // Pairwise breakdown against each active roomie (derived from simplified transfers)
+  const peerBalances = useMemo(() => {
+    const others = h.activeMembers.filter((m) => m.user_id !== h.userId);
+    return others.map((m) => {
+      const incoming = transfers.find((tr) => tr.from === m.user_id && tr.to === h.userId)?.amount ?? 0;
+      const outgoing = transfers.find((tr) => tr.from === h.userId && tr.to === m.user_id)?.amount ?? 0;
+      return {
+        userId: m.user_id,
+        name: h.fullNameOf(m.user_id).replace(/\s*\(.*\)$/, '').split(' ')[0] ?? '',
+        net: incoming - outgoing,
+      };
+    });
+  }, [h, transfers]);
+
   const openNew = () => {
     setEditing(null);
     setDraft(undefined);
@@ -116,25 +130,66 @@ export default function FinancesPage() {
         }
       />
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-3">
-        <Card className="p-4">
-          <p className="text-xs font-medium text-muted">{month === 'all' ? t('common.total') : t('finances.monthTotal')}</p>
-          <p className="tabular mt-1 text-2xl font-semibold tracking-tight">{h.money(monthTotal)}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-muted">{t('finances.yourShare')}</p>
-          <p className="tabular mt-1 text-2xl font-semibold tracking-tight">{h.money(myShare)}</p>
-          <p className="tabular mt-0.5 text-xs text-subtle">
-            {t('finances.youPaid')}: {h.money(myPaid)}
+      {/* Calm Balance General hero card + compact month stats */}
+      <div className="mb-6 grid gap-3 lg:grid-cols-[1.35fr_1fr]">
+        <Card className="p-5">
+          <p className="text-xs font-medium text-muted">{t('finances.generalBalance')}</p>
+          <p
+            className={cn(
+              'tabular mt-1 text-2xl font-bold tracking-tight sm:text-3xl',
+              myBalance > 0 && 'text-sage-700 dark:text-sage-300',
+              myBalance < 0 && 'text-terra-600 dark:text-terra-300',
+            )}
+          >
+            {myBalance > 0
+              ? t('dashboard.owedAmount', { amount: h.money(myBalance) })
+              : myBalance < 0
+                ? t('dashboard.oweAmount', { amount: h.money(Math.abs(myBalance)) })
+                : t('dashboard.settled')}
           </p>
+          {peerBalances.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+              {peerBalances.map((p, idx) => (
+                <span key={p.userId} className="inline-flex items-center gap-1.5">
+                  {idx > 0 && <span aria-hidden className="text-line">·</span>}
+                  <span className={cn('tabular', p.net !== 0 && 'font-semibold text-ink')}>
+                    {p.net > 0
+                      ? t('finances.owesYouInline', { name: p.name, amount: h.money(p.net) })
+                      : p.net < 0
+                        ? t('finances.youOweInline', { name: p.name, amount: h.money(Math.abs(p.net)) })
+                        : t('finances.evenWithInline', { name: p.name })}
+                  </span>
+                </span>
+              ))}
+            </div>
+          )}
+          <Button
+            variant="secondary"
+            block
+            className="mt-4"
+            disabled={!h.canWrite}
+            onClick={() => {
+              setSuggestion(transfers.find((tr) => tr.from === h.userId || tr.to === h.userId) ?? null);
+              setSettleOpen(true);
+            }}
+          >
+            {t('finances.settleAccounts')}
+          </Button>
         </Card>
-        <Card className="p-4">
-          <p className="text-xs font-medium text-muted">{t('dashboard.myBalance')}</p>
-          <p className={cn('tabular mt-1 text-2xl font-semibold tracking-tight', myBalance > 0 && 'text-emerald-600 dark:text-emerald-400', myBalance < 0 && 'text-rose-600 dark:text-rose-400')}>
-            {h.money(Math.abs(myBalance))}
-          </p>
-          <p className="mt-0.5 text-xs text-subtle">{myBalance > 0 ? t('dashboard.owedToYou') : myBalance < 0 ? t('dashboard.youOwe') : t('dashboard.settled')}</p>
-        </Card>
+
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
+          <Card className="p-4">
+            <p className="text-xs font-medium text-muted">{month === 'all' ? t('common.total') : t('finances.monthTotal')}</p>
+            <p className="tabular mt-1 text-xl font-bold tracking-tight sm:text-2xl">{h.money(monthTotal)}</p>
+          </Card>
+          <Card className="p-4">
+            <p className="text-xs font-medium text-muted">{t('finances.yourShare')}</p>
+            <p className="tabular mt-1 text-xl font-bold tracking-tight sm:text-2xl">{h.money(myShare)}</p>
+            <p className="tabular mt-0.5 text-xs text-subtle">
+              {t('finances.youPaid')}: {h.money(myPaid)}
+            </p>
+          </Card>
+        </div>
       </div>
 
       <Segmented
@@ -187,16 +242,28 @@ export default function FinancesPage() {
               <ul className="divide-y divide-line">
                 {shown.map((e) => {
                   const payer = h.memberById.get(e.paid_by);
-                  const myPart = h.snap.shares.find((s) => s.expense_id === e.id && s.user_id === h.userId)?.amount;
+                  const cat = e.category_id ? h.categoryById.get(e.category_id) : null;
+                  const expShares = h.snap.shares.filter((s) => s.expense_id === e.id);
+                  const myPart = expShares.find((s) => s.user_id === h.userId)?.amount;
+                  const splitCount = expShares.length;
                   return (
-                    <li key={e.id} className="group flex items-center gap-3 py-3">
-                      {payer && <Avatar name={payer.profile.display_name} color={payer.profile.avatar_color} size="md" />}
+                    <li key={e.id} className="group flex items-center gap-3 py-3.5">
+                      <span
+                        className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200"
+                        style={cat?.color ? { backgroundColor: `${cat.color}20`, color: cat.color } : undefined}
+                        aria-hidden
+                      >
+                        <Receipt className="h-4.5 w-4.5" />
+                      </span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-medium">{e.description}</p>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
+                        <p className="truncate font-semibold text-ink">{e.description}</p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted">
+                          <span className="inline-flex items-center gap-1">
+                            {payer && <Avatar name={payer.profile.display_name} color={payer.profile.avatar_color} size="xs" />}
+                            {e.paid_by === h.userId ? t('finances.youPaid') : t('finances.paidByName', { name: h.nameOf(e.paid_by) })}
+                          </span>
                           <span>{formatDate(e.spent_on, h.intl)}</span>
-                          <span>{e.paid_by === h.userId ? t('finances.youPaid') : t('finances.paidByName', { name: h.nameOf(e.paid_by) })}</span>
-                          <CategoryTag category={e.category_id ? h.categoryById.get(e.category_id) : null} />
+                          <CategoryTag category={cat} />
                           {e.split_mode !== 'equal' && <span>{t(`finances.split.modes.${e.split_mode}`)}</span>}
                           {e.receipt_path && (
                             <span className="inline-flex items-center gap-1">
@@ -207,8 +274,13 @@ export default function FinancesPage() {
                         </div>
                       </div>
                       <div className="text-right">
-                        <p className="tabular font-semibold">{h.money(e.amount)}</p>
-                        {myPart !== undefined && <p className="tabular text-xs text-subtle">{t('finances.yourShare')}: {h.money(myPart)}</p>}
+                        <p className="tabular font-bold text-ink">{h.money(e.amount)}</p>
+                        {splitCount > 1 && (
+                          <p className="tabular text-[11px] text-subtle">
+                            {t('finances.splitAmong', { count: splitCount })}
+                            {myPart !== undefined ? ` · ${t('finances.eachAmount', { amount: h.money(myPart) })}` : ''}
+                          </p>
+                        )}
                       </div>
                       <div className="flex gap-0.5 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 sm:focus-within:opacity-100">
                         <Button variant="ghost" size="icon" className="h-8 w-8" disabled={!h.canWrite} onClick={() => { setEditing(e); setDraft(undefined); setExpenseOpen(true); }} aria-label={t('common.edit')}>

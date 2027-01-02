@@ -39,6 +39,8 @@ export default function ChoresPage() {
   const confirm = useConfirm();
   const [tab, setTab] = useState<Tab>('week');
   const [scope, setScope] = useState<'mine' | 'all'>('all');
+  const [modeFilter, setModeFilter] = useState<'all' | 'fixed' | 'rotating'>('all');
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const today = todayISO(new Date(), h.tz);
   const [week, setWeek] = useState(() => startOfWeek(today));
   const [editing, setEditing] = useState<Chore | null>(null);
@@ -81,11 +83,44 @@ export default function ChoresPage() {
     () =>
       turnsForWeek(h.snap.assignments, week, choreById)
         .filter((a) => scope === 'all' || a.assignee_id === h.userId)
+        .filter((a) => {
+          if (modeFilter === 'all') return true;
+          const mode = choreById.get(a.chore_id)?.rotation_mode;
+          return modeFilter === 'fixed' ? mode === 'fixed' : mode !== 'fixed';
+        })
+        .filter((a) => !selectedDay || a.due_date === selectedDay)
         .sort((a, b) => a.due_date.localeCompare(b.due_date) || (choreById.get(a.chore_id)?.title ?? '').localeCompare(choreById.get(b.chore_id)?.title ?? '')),
-    [h.snap.assignments, week, scope, h.userId, choreById],
+    [h.snap.assignments, week, scope, modeFilter, selectedDay, h.userId, choreById],
   );
   const memberIds = h.activeMembers.map((m) => m.user_id);
   const allWeekRows = turnsForWeek(h.snap.assignments, week, choreById);
+  const weekDays = useMemo(() => {
+    const activeByDate = new Map<string, ChoreAssignment[]>();
+    for (const a of allWeekRows) {
+      if (a.status === 'skipped') continue;
+      const list = activeByDate.get(a.due_date) ?? [];
+      list.push(a);
+      activeByDate.set(a.due_date, list);
+    }
+    return Array.from({ length: 7 }, (_, idx) => {
+      const iso = addDays(week, idx);
+      const turns = activeByDate.get(iso) ?? [];
+      const mineFirst = turns.find((x) => x.assignee_id === h.userId) ?? turns[0];
+      const who = mineFirst
+        ? mineFirst.assignee_id === h.userId
+          ? t('common.you')
+          : h.fullNameOf(mineFirst.assignee_id).replace(/\s*\(.*\)$/, '').split(' ')[0]
+        : t('chores.freeDay');
+      return {
+        iso,
+        letter: t(`chores.weekdayShort.${idx + 1}`),
+        dayNum: Number(iso.slice(8)),
+        who,
+        count: turns.length,
+        isToday: iso === today,
+      };
+    });
+  }, [allWeekRows, week, h, today, t]);
   const workload = workloadByMember(allWeekRows, h.snap.chores, memberIds);
   const maxEffort = Math.max(1, ...[...workload.values()].map((w) => w.effort));
   const repetitions = detectRepetitions(h.snap.assignments, h.snap.rotation.repetition_threshold, { absences: h.snap.absences, memberIds }).filter((r) => {
@@ -205,9 +240,9 @@ export default function ChoresPage() {
                 </div>
               </section>
             )}
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-1">
-                <Button variant="ghost" size="icon" onClick={() => setWeek(addDays(week, -7))} aria-label={t('chores.previousWeek')}>
+                <Button variant="ghost" size="icon" onClick={() => { setWeek(addDays(week, -7)); setSelectedDay(null); }} aria-label={t('chores.previousWeek')}>
                   <ChevronLeft className="h-5 w-5" />
                 </Button>
                 <div className="min-w-40 text-center">
@@ -216,19 +251,70 @@ export default function ChoresPage() {
                     {formatDate(week, h.intl)} – {formatDate(addDays(week, 6), h.intl)}
                   </p>
                 </div>
-                <Button variant="ghost" size="icon" onClick={() => setWeek(addDays(week, 7))} aria-label={t('chores.nextWeek')}>
+                <Button variant="ghost" size="icon" onClick={() => { setWeek(addDays(week, 7)); setSelectedDay(null); }} aria-label={t('chores.nextWeek')}>
                   <ChevronRight className="h-5 w-5" />
                 </Button>
               </div>
-              <Segmented
-                label={t('chores.thisWeek')}
-                value={scope}
-                onChange={setScope}
-                options={[
-                  { value: 'all', label: t('chores.everyone') },
-                  { value: 'mine', label: t('chores.mine') },
-                ]}
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <Segmented
+                  label={t('chores.thisWeek')}
+                  value={scope}
+                  onChange={setScope}
+                  options={[
+                    { value: 'all', label: t('chores.everyone') },
+                    { value: 'mine', label: t('chores.mine') },
+                  ]}
+                />
+                <div className="flex items-center gap-1.5">
+                  {(['fixed', 'rotating'] as const).map((m) => {
+                    const active = modeFilter === m;
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setModeFilter((cur) => (cur === m ? 'all' : m))}
+                        className={
+                          active
+                            ? 'pressable rounded-full border border-brand-500 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700 dark:bg-brand-500/20 dark:text-brand-200'
+                            : 'pressable rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-muted hover:bg-sunken'
+                        }
+                      >
+                        {t(m === 'fixed' ? 'chores.filterFixed' : 'chores.filterRotating')}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Horizontal 7-day calendar strip (tap a day to filter, tap again to show full week) */}
+            <div className="mb-4 grid grid-cols-7 gap-1 rounded-2xl border border-line bg-surface p-1.5">
+              {weekDays.map((d) => {
+                const selected = selectedDay === d.iso;
+                const highlighted = selected || (!selectedDay && d.isToday);
+                return (
+                  <button
+                    key={d.iso}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setSelectedDay((cur) => (cur === d.iso ? null : d.iso))}
+                    className={
+                      highlighted
+                        ? 'pressable flex flex-col items-center rounded-xl bg-brand-50 py-2 text-center ring-1 ring-inset ring-brand-500/30 dark:bg-brand-500/20'
+                        : 'pressable flex flex-col items-center rounded-xl py-2 text-center hover:bg-sunken'
+                    }
+                  >
+                    <span className="text-[11px] font-semibold uppercase text-subtle">{d.letter}</span>
+                    <span className={highlighted ? 'tabular mt-0.5 text-sm font-bold text-brand-700 dark:text-brand-200' : 'tabular mt-0.5 text-sm font-semibold text-ink'}>
+                      {d.dayNum}
+                    </span>
+                    <span className={d.count === 0 ? 'mt-0.5 max-w-full truncate px-0.5 text-[10px] text-subtle/80' : 'mt-0.5 max-w-full truncate px-0.5 text-[10px] font-medium text-muted'}>
+                      {d.who}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
             {weekRows.length === 0 ? (
               <Card>

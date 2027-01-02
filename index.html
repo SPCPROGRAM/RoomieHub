@@ -7,8 +7,8 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <!-- status bar matches the app background in each theme (PreferencesProvider keeps it in sync) -->
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f6f3" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d1312" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f6f2" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#11131b" />
     <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
     <meta name="description" content="RoomieHub — Tu gente. Un hogar. Todo organizado." />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -18,10 +18,10 @@
   </head>
   <body>
     <!-- launch screen: shown until the app paints (React replaces it) -->
-    <div id="root"><div class="rh-boot" aria-hidden="true"><svg viewBox="0 0 48 48" width="72" height="72" role="presentation"><rect width="48" height="48" rx="14" fill="#0f625b"/><path d="M12 22.5 24 13l12 9.5V34a2 2 0 0 1-2 2H14a2 2 0 0 1-2-2V22.5Z" fill="none" stroke="#d5f2ed" stroke-width="3" stroke-linejoin="round"/><circle cx="18.5" cy="28.5" r="2.6" fill="#7bcfc3"/><circle cx="24" cy="28.5" r="2.6" fill="#fff"/><circle cx="29.5" cy="28.5" r="2.6" fill="#f59e0b"/></svg></div></div>
+    <div id="root"><div class="rh-boot" aria-hidden="true"><svg viewBox="0 0 48 48" width="72" height="72" role="presentation"><rect width="48" height="48" rx="14" fill="#505688"/><path d="M12 22.5 24 13l12 9.5V34a2 2 0 0 1-2 2H14a2 2 0 0 1-2-2V22.5Z" fill="none" stroke="#eef0fb" stroke-width="3" stroke-linejoin="round"/><circle cx="18.5" cy="28.5" r="2.6" fill="#9bc2a0"/><circle cx="24" cy="28.5" r="2.6" fill="#fff"/><circle cx="29.5" cy="28.5" r="2.6" fill="#dfa093"/></svg></div></div>
     <style>
-      .rh-boot { position: fixed; inset: 0; display: grid; place-items: center; background: #f6f6f3; }
-      .dark .rh-boot { background: #0d1312; }
+      .rh-boot { position: fixed; inset: 0; display: grid; place-items: center; background: #f7f6f2; }
+      .dark .rh-boot { background: #11131b; }
       .rh-boot svg { animation: rh-boot 1.2s ease-in-out infinite alternate; }
       @keyframes rh-boot { from { opacity: 0.55; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
       @media (prefers-reduced-motion: reduce) { .rh-boot svg { animation: none; } }

@@ -37,7 +37,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       const dark = theme === 'dark' || (theme === 'system' && media.matches);
       document.documentElement.classList.toggle('dark', dark);
       // status bar = app background of the theme in use (both metas: the chosen theme can differ from the system one)
-      for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.setAttribute('content', dark ? '#0d1312' : '#f6f6f3');
+      for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.setAttribute('content', dark ? '#11131b' : '#f7f6f2');
     };
     apply();
     media.addEventListener('change', apply);
