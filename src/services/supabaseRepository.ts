@@ -29,6 +29,7 @@ import type {
   ShoppingItem,
   ShoppingTemplate,
   Snapshot,
+  SwapRequest,
   UUID,
 } from '@/domain/types';
 import { getSupabase } from '@/lib/supabase';
@@ -57,6 +58,7 @@ const REALTIME_TABLES = [
   'maintenance_reports',
   'member_absences',
   'chore_nudges',
+  'chore_swap_requests',
   'house_notes',
   'adhoc_tasks',
   'comments',
@@ -265,6 +267,8 @@ export class SupabaseRepository implements Repository {
       absences: () => tolerant<MemberAbsence>(byApt('member_absences').gte('ends_on', daysAgo(60).slice(0, 10)).order('starts_on')),
       // reminders of the last two days (enough to show "reminded today" in any time zone)
       nudges: () => tolerant<ChoreNudge>(byApt('chore_nudges').gte('sent_on', daysAgo(2).slice(0, 10))),
+      // swap requests of the last 30 days (pending + recent outcomes)
+      swapRequests: () => tolerant<SwapRequest>(byApt('chore_swap_requests').gte('created_at', daysAgo(30)).order('created_at', { ascending: false })),
       notes: () => tolerant<HouseNote>(byApt('house_notes').order('pinned', { ascending: false }).order('created_at', { ascending: false })),
       // tasks of the last 60 days and upcoming ones
       adhoc: () => tolerant<AdhocTask>(byApt('adhoc_tasks').gte('scheduled_at', daysAgo(60)).order('scheduled_at')),
@@ -384,6 +388,19 @@ export class SupabaseRepository implements Repository {
   }
   async swapAssignments(a: UUID, b: UUID) {
     check(await this.sb.rpc('swap_assignments', { p_a: a, p_b: b }));
+  }
+  async requestSwap(fromAssignmentId: UUID, toAssignmentIds: UUID[], reason: string | null): Promise<UUID[]> {
+    const data = check(
+      await this.sb.rpc('request_swap', { p_from_assignment: fromAssignmentId, p_to_assignments: toAssignmentIds, p_reason: reason }),
+    );
+    return (data as UUID[] | null) ?? [];
+  }
+  async respondSwapRequest(requestId: UUID, accept: boolean) {
+    const data = check(await this.sb.rpc('respond_swap_request', { p_request: requestId, p_accept: accept }));
+    return (data as 'accepted' | 'rejected' | 'already_resolved' | 'no_longer_valid') ?? 'already_resolved';
+  }
+  async cancelSwapRequest(requestId: UUID) {
+    check(await this.sb.rpc('cancel_swap_request', { p_request: requestId }));
   }
   async reassignAssignments(changes: { id: UUID; assignee_id: UUID }[]) {
     // a handful of turns at most: one small update each, only while still pending

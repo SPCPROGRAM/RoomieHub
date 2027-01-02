@@ -299,3 +299,46 @@ export function buildWeeklySummaries(
   }
   return result;
 }
+
+// ---------------------------------------------------------------- Swap requests (v0.8)
+export interface SwapNoticeInfo {
+  id: string;
+  sender_name: string;
+  from_chore: string;
+  from_date: string;
+  to_chore: string;
+  to_date: string;
+  reason?: string | null;
+}
+
+export function buildSwapRequestNotice(info: SwapNoticeInfo, recipient: Recipient): Message {
+  const es = recipient.locale !== 'en';
+  const sender = info.sender_name.replace(/\s*\(.*\)$/, '');
+  const fmt = (iso: string) =>
+    new Intl.DateTimeFormat(es ? 'es-CO' : 'en-US', { weekday: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
+  const base = es
+    ? `${info.from_chore} (${fmt(info.from_date)}) ↔ ${info.to_chore} (${fmt(info.to_date)})`
+    : `${info.from_chore} (${fmt(info.from_date)}) ↔ ${info.to_chore} (${fmt(info.to_date)})`;
+  const reasonPart = info.reason?.trim() ? ` · «${info.reason.trim()}»` : '';
+  return {
+    title: es ? `${sender} te pidió cambiar turno` : `${sender} requested a turn swap`,
+    body: `${base}${reasonPart}`,
+    url: '/',
+    tag: `swap-req-${info.id}`,
+  };
+}
+
+export function buildSwapAcceptedNotice(info: SwapNoticeInfo, recipient: Recipient): Message {
+  const es = recipient.locale !== 'en';
+  const acceptor = info.sender_name.replace(/\s*\(.*\)$/, '');
+  const fmt = (iso: string) =>
+    new Intl.DateTimeFormat(es ? 'es-CO' : 'en-US', { weekday: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
+  return {
+    title: es ? `${acceptor} aceptó el cambio` : `${acceptor} accepted the swap`,
+    body: es
+      ? `Ahora te toca ${info.to_chore} (${fmt(info.to_date)}).`
+      : `You now have ${info.to_chore} (${fmt(info.to_date)}).`,
+    url: '/chores',
+    tag: `swap-acc-${info.id}`,
+  };
+}

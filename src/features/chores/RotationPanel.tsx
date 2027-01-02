@@ -158,7 +158,7 @@ export function RotationPanel({ h, viewedWeek }: { h: Household; viewedWeek: str
               </Select>
             )}
           </Field>
-          <div className="flex flex-col gap-2 border-t border-line pt-5 sm:flex-row">
+          <div className="flex flex-wrap gap-2 border-t border-line pt-5">
             <Button variant="soft" icon={<Sparkles className="h-4 w-4" />} disabled={!h.canWrite || viewedWeek < currentWeek} onClick={() => void generate(viewedWeek)}>
               {t('chores.generateWeek')}
             </Button>

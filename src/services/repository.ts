@@ -52,6 +52,7 @@ export const TABLE_PARTS: Readonly<Record<string, readonly PartKey[]>> = {
   maintenance_reports: ['reports'],
   member_absences: ['absences'],
   chore_nudges: ['nudges'],
+  chore_swap_requests: ['swapRequests'],
   house_notes: ['notes'],
   adhoc_tasks: ['adhoc'],
   comments: ['comments'],
@@ -234,6 +235,12 @@ export interface Repository {
   forgiveFavors(assignmentIds: UUID[]): Promise<number>;
   setAssignmentSkipped(assignmentId: UUID, skipped: boolean): Promise<void>;
   swapAssignments(a: UUID, b: UUID): Promise<void>;
+  /** Propose swapping `fromAssignmentId` with one or more pending turns (notifies each roomie). */
+  requestSwap(fromAssignmentId: UUID, toAssignmentIds: UUID[], reason: string | null): Promise<UUID[]>;
+  /** Accept or reject a pending swap request; first accept wins and supersedes other pending proposals. */
+  respondSwapRequest(requestId: UUID, accept: boolean): Promise<'accepted' | 'rejected' | 'already_resolved' | 'no_longer_valid'>;
+  /** Withdraw a pending swap request I sent. */
+  cancelSwapRequest(requestId: UUID): Promise<void>;
   /** Give pending turns to someone else (covering for an absent roomie, or handing them back). */
   reassignAssignments(changes: { id: UUID; assignee_id: UUID }[]): Promise<void>;
   /** Remind whoever has a pending turn (push). 'already' when someone did it today. */

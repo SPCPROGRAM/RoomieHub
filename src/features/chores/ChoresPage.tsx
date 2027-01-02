@@ -25,6 +25,7 @@ import { AwayCard } from './AwayCard';
 import { ChoreFormSheet } from './ChoreFormSheet';
 import { HistoryPanel } from './HistoryPanel';
 import { RotationPanel } from './RotationPanel';
+import { SwapRequestsBanner } from './SwapRequestsBanner';
 import { SwapSheet } from './SwapSheet';
 import { TurnDetailSheet } from './TurnDetailSheet';
 
@@ -207,6 +208,9 @@ export default function ChoresPage() {
           <div>
             <div className="mb-4">
               <AwayCard h={h} />
+            </div>
+            <div className="mb-4 empty:hidden">
+              <SwapRequestsBanner h={h} />
             </div>
             {offeredByOthers.length > 0 && (
               <section

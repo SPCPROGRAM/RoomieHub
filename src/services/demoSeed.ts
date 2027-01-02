@@ -30,6 +30,7 @@ import type {
   Settlement,
   ShoppingItem,
   ShoppingTemplate,
+  SwapRequest,
 } from '@/domain/types';
 import { newId } from '@/lib/id';
 
@@ -63,6 +64,8 @@ export interface DemoDB {
   recurring?: RecurringExpense[];
   /** Saved shopping lists (v0.7). */
   shoppingTemplates?: ShoppingTemplate[];
+  /** Pending and recent swap requests (v0.8). */
+  swapRequests?: SwapRequest[];
   /** Added in v0.6 too. */
   nudges?: ChoreNudge[];
   notes?: HouseNote[];

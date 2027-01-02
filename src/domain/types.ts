@@ -166,6 +166,22 @@ export interface ChoreAssignment {
 
 export type NewAssignment = Omit<ChoreAssignment, 'id' | 'status' | 'completed_at' | 'swapped_at' | 'created_at'>;
 
+export type SwapRequestStatus = 'pending' | 'accepted' | 'rejected' | 'cancelled' | 'superseded';
+
+/** A proposal to swap two pending turns (v0.8); whoever accepts first gets the swap. */
+export interface SwapRequest {
+  id: UUID;
+  apartment_id: UUID;
+  from_assignment_id: UUID;
+  to_assignment_id: UUID;
+  requested_by: UUID;
+  requested_to: UUID;
+  reason: string | null;
+  status: SwapRequestStatus;
+  created_at: ISODateTime;
+  responded_at: ISODateTime | null;
+}
+
 export interface ChoreCompletion {
   id: UUID;
   apartment_id: UUID;
@@ -453,6 +469,8 @@ export interface Snapshot {
   /** Comments and reactions on turns, reports and tasks (optional, like absences). */
   comments?: Comment[];
   reactions?: Reaction[];
+  /** Pending/recent turn swap proposals (v0.8; optional on older servers). */
+  swapRequests?: SwapRequest[];
   activity: ActivityLog[];
   fetchedAt: ISODateTime;
 }

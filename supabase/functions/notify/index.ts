@@ -20,6 +20,8 @@ import {
   buildDamageNotice,
   buildDueReminder,
   buildNudgeNotice,
+  buildSwapAcceptedNotice,
+  buildSwapRequestNotice,
   buildWeeklySummaries,
   mondayOf,
   dedupeKey,
@@ -123,7 +125,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
-  let body: { job?: string; report_id?: string; nudge_id?: string; assignment_ids?: string[] };
+  let body: { job?: string; report_id?: string; nudge_id?: string; request_id?: string; assignment_ids?: string[] };
   try {
     body = await req.json();
   } catch {
@@ -182,6 +184,62 @@ Deno.serve(async (req) => {
       const { data: sender } = await admin.from('profiles').select('display_name').eq('id', n.sent_by ?? '').maybeSingle();
       const message = buildNudgeNotice({ id: n.id, chore_title: n.assignment.chore.title, due_date: n.assignment.due_date }, sender?.display_name ?? 'RoomieHub', recipient, today);
       return json({ job: 'nudge', users: await deliver(new Map([[n.sent_to, message]]), () => dedupeKey('nudge', n.id)) });
+    }
+
+    if ((body.job === 'swap_request' || body.job === 'swap_accepted') && body.request_id) {
+      const { data: reqRow } = await admin
+        .from('chore_swap_requests')
+        .select(
+          'id, status, reason, requested_by, requested_to, from_turn:chore_assignments!chore_swap_requests_from_assignment_id_fkey(due_date, chore:chores!inner(title)), to_turn:chore_assignments!chore_swap_requests_to_assignment_id_fkey(due_date, chore:chores!inner(title))',
+        )
+        .eq('id', body.request_id)
+        .maybeSingle();
+      if (!reqRow) return json({ error: 'not_found' }, 404);
+      type SwapRow = {
+        id: string;
+        status: string;
+        reason: string | null;
+        requested_by: string;
+        requested_to: string;
+        from_turn: { due_date: string; chore: { title: string } };
+        to_turn: { due_date: string; chore: { title: string } };
+      };
+      const s = reqRow as unknown as SwapRow;
+      if (body.job === 'swap_request') {
+        if (s.status !== 'pending') return json({ job: 'swap_request', users: 0 });
+        const [recipient] = await recipients([s.requested_to], 'notify_nudge');
+        if (!recipient) return json({ job: 'swap_request', users: 0 });
+        const { data: sender } = await admin.from('profiles').select('display_name').eq('id', s.requested_by).maybeSingle();
+        const message = buildSwapRequestNotice(
+          {
+            id: s.id,
+            sender_name: sender?.display_name ?? 'RoomieHub',
+            from_chore: s.from_turn.chore.title,
+            from_date: s.from_turn.due_date,
+            to_chore: s.to_turn.chore.title,
+            to_date: s.to_turn.due_date,
+            reason: s.reason,
+          },
+          recipient,
+        );
+        return json({ job: 'swap_request', users: await deliver(new Map([[s.requested_to, message]]), () => dedupeKey('swap-req', s.id)) });
+      }
+      if (s.status !== 'accepted') return json({ job: 'swap_accepted', users: 0 });
+      const [recipient] = await recipients([s.requested_by], 'notify_nudge');
+      if (!recipient) return json({ job: 'swap_accepted', users: 0 });
+      const { data: acceptor } = await admin.from('profiles').select('display_name').eq('id', s.requested_to).maybeSingle();
+      const message = buildSwapAcceptedNotice(
+        {
+          id: s.id,
+          sender_name: acceptor?.display_name ?? 'RoomieHub',
+          from_chore: s.from_turn.chore.title,
+          from_date: s.from_turn.due_date,
+          to_chore: s.to_turn.chore.title,
+          to_date: s.to_turn.due_date,
+        },
+        recipient,
+      );
+      return json({ job: 'swap_accepted', users: await deliver(new Map([[s.requested_by, message]]), () => dedupeKey('swap-acc', s.id)) });
     }
 
     if (body.job === 'cover' && Array.isArray(body.assignment_ids) && body.assignment_ids.length) {

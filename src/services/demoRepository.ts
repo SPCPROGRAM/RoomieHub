@@ -5,7 +5,7 @@
  */
 import { addDays, dateInZone, DEFAULT_TIMEZONE, startOfWeek, todayISO } from '@/domain/dates';
 import { occurrenceOn, splitWeighted, type SplitEntry } from '@/domain/money';
-import type { ActivityLog, AdhocTask, Apartment, Category, SplitMode, Comment, CommentEntity, HouseNote, Invitation, Member, MemberAbsence, PaletteColor, ReactionEmoji, Snapshot, UUID } from '@/domain/types';
+import type { ActivityLog, AdhocTask, Apartment, Category, SplitMode, Comment, CommentEntity, HouseNote, Invitation, Member, MemberAbsence, PaletteColor, ReactionEmoji, Snapshot, SwapRequest, UUID } from '@/domain/types';
 import { REACTION_EMOJIS } from '@/domain/types';
 import { newId, newInviteCode } from '@/lib/id';
 import { createDemoDB, DEMO_USERS, type DemoDB } from './demoSeed';
@@ -393,6 +393,7 @@ export class DemoRepository implements Repository {
       reports: of(this.db.reports).sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
       absences: of(this.db.absences ?? []).sort((a, b) => a.starts_on.localeCompare(b.starts_on)),
       nudges: of(this.db.nudges ?? []),
+      swapRequests: of(this.db.swapRequests ?? []).sort((a, b) => b.created_at.localeCompare(a.created_at)),
       adhoc: of(this.db.adhoc ?? []).sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at)),
       recurring: of(this.db.recurring ?? []).sort((a, b) => a.next_on.localeCompare(b.next_on)),
       shoppingTemplates: of(this.db.shoppingTemplates ?? []).sort((a, b) => a.name.localeCompare(b.name)),
@@ -587,6 +588,107 @@ export class DemoRepository implements Repository {
     a.offered_at = null;
     b.offered_at = null;
     this.commit();
+  }
+
+  async requestSwap(fromAssignmentId: UUID, toAssignmentIds: UUID[], reason: string | null): Promise<UUID[]> {
+    if (toAssignmentIds.length === 0) throw new AppError('targets_required');
+    const from = this.find(this.db.assignments, fromAssignmentId);
+    this.requireMember(from.apartment_id);
+    if (from.status !== 'pending') throw new AppError('not_pending');
+    const uid = this.uid();
+    if (from.assignee_id !== uid && !this.isAdmin(from.apartment_id)) throw new AppError('forbidden');
+    const cleanReason = reason?.trim() ? reason.trim().slice(0, 240) : null;
+    const list = (this.db.swapRequests ??= []);
+    const created: UUID[] = [];
+    const ts = nowIso();
+    for (const toId of toAssignmentIds) {
+      if (toId === from.id) continue;
+      const to = this.db.assignments.find((x) => x.id === toId);
+      if (!to || to.apartment_id !== from.apartment_id || to.status !== 'pending' || to.assignee_id === from.assignee_id) continue;
+      if (list.some((r) => r.status === 'pending' && r.from_assignment_id === from.id && r.to_assignment_id === to.id)) continue;
+      const req: SwapRequest = {
+        id: newId(),
+        apartment_id: from.apartment_id,
+        from_assignment_id: from.id,
+        to_assignment_id: to.id,
+        requested_by: from.assignee_id,
+        requested_to: to.assignee_id,
+        reason: cleanReason,
+        status: 'pending',
+        created_at: ts,
+        responded_at: null,
+      };
+      list.push(req);
+      created.push(req.id);
+    }
+    if (created.length > 0) this.commit();
+    return created;
+  }
+
+  async respondSwapRequest(requestId: UUID, accept: boolean): Promise<'accepted' | 'rejected' | 'already_resolved' | 'no_longer_valid'> {
+    const list = (this.db.swapRequests ??= []);
+    const req = list.find((r) => r.id === requestId);
+    if (!req) throw new AppError('not_found');
+    this.requireMember(req.apartment_id);
+    if (req.requested_to !== this.uid()) throw new AppError('forbidden');
+    if (req.status !== 'pending') return 'already_resolved';
+
+    const ts = nowIso();
+    if (!accept) {
+      req.status = 'rejected';
+      req.responded_at = ts;
+      this.commit();
+      return 'rejected';
+    }
+
+    const from = this.db.assignments.find((a) => a.id === req.from_assignment_id);
+    const to = this.db.assignments.find((a) => a.id === req.to_assignment_id);
+    if (!from || !to || from.status !== 'pending' || to.status !== 'pending' || from.assignee_id !== req.requested_by || to.assignee_id !== req.requested_to) {
+      req.status = 'cancelled';
+      req.responded_at = ts;
+      this.commit();
+      return 'no_longer_valid';
+    }
+
+    [from.assignee_id, to.assignee_id] = [to.assignee_id, from.assignee_id];
+    from.swapped_at = ts;
+    to.swapped_at = ts;
+    from.offered_at = null;
+    from.offered_by = null;
+    to.offered_at = null;
+    to.offered_by = null;
+    req.status = 'accepted';
+    req.responded_at = ts;
+    for (const other of list) {
+      if (
+        other.id !== req.id &&
+        other.status === 'pending' &&
+        (other.from_assignment_id === from.id ||
+          other.from_assignment_id === to.id ||
+          other.to_assignment_id === from.id ||
+          other.to_assignment_id === to.id)
+      ) {
+        other.status = 'superseded';
+        other.responded_at = ts;
+      }
+    }
+    const title = (x: typeof from) => this.db.chores.find((c) => c.id === x.chore_id)?.title ?? null;
+    this.log(req.apartment_id, 'chore_assignment', from.id, 'swapped', title(from), { assignee_id: { from: req.requested_by, to: req.requested_to } });
+    this.commit();
+    return 'accepted';
+  }
+
+  async cancelSwapRequest(requestId: UUID): Promise<void> {
+    const list = (this.db.swapRequests ??= []);
+    const req = list.find((r) => r.id === requestId);
+    if (!req) throw new AppError('not_found');
+    this.requireMember(req.apartment_id);
+    if (req.requested_by !== this.uid() && !this.isAdmin(req.apartment_id)) throw new AppError('forbidden');
+    if (req.status === 'pending') {
+      req.status = 'cancelled';
+      req.responded_at = nowIso();
+      this.commit();
+    }
   }
 
   // ---------------------------------------------------------------- finances

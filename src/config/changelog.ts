@@ -43,11 +43,12 @@ export const CHANGELOG: Release[] = [
     version: '0.8.0',
     date: '2027-01-07',
     channel: 'beta',
-    kinds: ['feature', 'feature', 'feature', 'improvement', 'improvement', 'improvement', 'improvement', 'fix'],
+    kinds: ['feature', 'feature', 'feature', 'feature', 'improvement', 'improvement', 'improvement', 'improvement', 'fix'],
     changes: {
       es: [
         'Inicio renovado: encabezado verde esmeralda con tu anillo de progreso y fila de roomies en vivo (en casa o «Ausente»), más la tarjeta protagonista «Tu turno hoy» con botón directo para marcar hecha o pedir cambio.',
         'Barra inferior renovada con botón central «+» de acciones rápidas y menú «Hogar», eliminando el botón flotante que tapaba tarjetas en el celular; además puedes cambiar de apartamento tocando el nombre en la barra superior.',
+        'Cambios de turno con confirmación y motivo: al pedir cambio eliges a uno o varios roomies y explicas por qué; les llega notificación y aviso en Inicio. Quien acepte primero cierra el cambio y al resto le desaparece.',
         'Turnos más claros: tira semanal horizontal para filtrar por día, filtros «Fijas» y «Rotativas» y botones visibles «Hecho» y «Pedir cambio» directo en cada tarjeta.',
         'Ajustes reorganizados por secciones: tarjeta resumen arriba (miembros, tareas activas y saldo) y sub-pantallas limpias para Miembros, Reglas y rotaciones, Módulos y categorías en chips, Notificaciones, Perfil y Zona de peligro.',
         'Finanzas más claras: tarjeta «Balance general» con desglose persona a persona, botón «Saldar cuentas» y lista de gastos mostrando entre cuántos se dividió y cuánto toca a cada uno.',
@@ -58,6 +59,7 @@ export const CHANGELOG: Release[] = [
       en: [
         'Refreshed Home: signature emerald hero with your progress ring and live roomie status (home or “Away”), plus a focused “Your turn today” card with one-tap complete and swap actions.',
         'Redesigned bottom bar with a centered “+” quick-action button and “House” hub, removing the floating button that covered cards on phones; plus one-tap apartment switching from the top bar.',
+        'Turn swaps with confirmation and reason: when requesting a swap you can pick one or more roomies and explain why; they receive a push notification and a Home banner. Whoever accepts first completes the swap and it disappears for the rest.',
         'Clearer turns: interactive 7-day strip to filter by day, “Fixed” and “Rotating” filter pills, and visible “Done” and “Swap” buttons right on each card.',
         'Reorganized Settings: top summary card (members, active chores and balance) and clean sub-screens for Members, Rules & rotation, Modules & chip categories, Notifications, Profile and Danger zone.',
         'Clearer finances: “General balance” summary card with person-by-person breakdown, “Settle up” button, and expense rows showing split count and per-person share.',

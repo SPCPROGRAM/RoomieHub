@@ -25,6 +25,7 @@ import { CountUp } from '@/hooks/useCountUp';
 import { cn } from '@/lib/cn';
 import { STATUS_TONE } from '@/features/maintenance/tones';
 import { AwayCard } from '@/features/chores/AwayCard';
+import { SwapRequestsBanner } from '@/features/chores/SwapRequestsBanner';
 import { SwapSheet } from '@/features/chores/SwapSheet';
 import { toggleAssignment, turnsForWeek } from '@/features/chores/choreActions';
 import { AdhocTaskItem } from '@/features/tasks/AdhocTaskItem';
@@ -392,6 +393,8 @@ export default function DashboardPage() {
         dayLabel={dayLabel}
         onSwap={setSwapSource}
       />
+
+      <SwapRequestsBanner h={h} />
 
       {/* Quick compact summary cards matching the calm card rhythm */}
       <div className="grid gap-3 sm:grid-cols-2">
