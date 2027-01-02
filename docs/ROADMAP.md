@@ -7,76 +7,76 @@
 - Transiciones entre pantallas, entrada escalonada de listas, check animado y tachado que se dibuja.
 - Confeti y vibración al terminar las tareas de la semana; números y barras animados.
 - Hojas con resorte que se cierran deslizando hacia abajo; cargas con brillo (skeletons); estados vacíos animados.
-- **Fuera de casa**: los turnos del ausente pasan al siguiente roomie en casa; al volver recupera los pendientes. (Sin compensación de turnos al volver: queda como idea.)
+- **Fuera de casa**: los turnos del ausente pasan al siguiente roomie en casa; al volver recupera los pendientes.
 
-## Hecho en v0.6.0 «Convivencia» (lista el 2026-12-20, sale el 2026-12-25 a las 6:00 a. m.)
+## Hecho en v0.6.0 «Convivencia» (publicada el 2026-12-25)
 
-- **Recordar a un roomie**: «Recordarle» en el menú ⋮ de un turno pendiente de otra persona; un recordatorio por turno al día (lo impone la base de datos con `nudge_assignment()`).
-- **Avisar a quien cubre**: push a quien asume turnos de alguien fuera de casa, también cuando la semana se genera sola con alguien fuera (`notify_cover()`; cada turno se avisa una vez por persona).
-- **Tareas puntuales**: frecuencia «Una vez» con responsable y fecha; su turno se crea al guardarla y, si se atrasa, sigue en «Esta semana» hasta que se haga.
-- **Tablero del hogar**: sección «Tablero» con WiFi (copiar clave), reglas, contactos (botón para llamar) y avisos con fecha; los avisos vigentes salen en el inicio.
-- **Compensar al volver**: opcional por hogar (Rotación → «Compensar turnos cubiertos», solo el administrador). Quien vuelve toma un turno próximo de cada persona que le cubrió uno; los devueltos quedan como intercambios y no se deshacen solos.
-- Deslizar un turno en el celular (derecha: hecho; izquierda: opciones) y saludo según la hora.
-- Interruptores nuevos en Notificaciones: «Recordatorios de roomies» y «Turnos que cubres».
+- **Recordar a un roomie**: «Recordarle» en el menú ⋮ de un turno pendiente de otra persona; un recordatorio por turno al día (`nudge_assignment()`).
+- **Avisar a quien cubre**: push a quien asume turnos de alguien fuera de casa (`notify_cover()`).
+- **Tareas puntuales**: frecuencia «Una vez» con responsable y fecha.
+- **Tablero del hogar**: clave del WiFi para copiar con un toque, reglas, contactos y avisos con fecha.
+- **Compensar al volver**: opcional por hogar (Rotación → «Compensar turnos cubiertos»).
+- Deslizar un turno en el celular y saludo según la hora.
 
-Quedó para después: **listas que se reacomodan con animación** y **estados vacíos con ilustraciones**.
+## Hecho en v0.6.1 «Solo en casa» (publicada el 2026-12-28)
 
-Publicación programada: la base de datos y la función `notify` se actualizaron antes (no cambian nada para la v0.5). La app quedó construida en Vercel sin activar y la acción de GitHub `scheduled-release` la activa el 25 a las 11:00 UTC (6:00 a. m. en Bogotá), une la rama `feature/convivencia` a `main` y crea el release.
+- **Modo «Solo en casa» y «Apto vacío»**: aviso hasta qué día quedas solo y botón para omitir o restaurar esos turnos con un toque.
+- Los días solo en casa ya no cuentan como «Cubre a …» ni generan deuda en «Compensar al volver».
+- Etiqueta «Fuera» junto a los roomies ausentes en la carga semanal y limpieza de avisos falsos por viajes.
 
-## Hecho en v0.7.0 (lista el 2026-12-21, sale el 2026-12-31 a las 6:00 a. m.)
+## Hecho en v0.7.0 (publicada el 2026-12-31)
 
 - **Tareas con hora exacta** («Marcar tarea»), con aviso a la hora y cierre del turno vinculado.
 - **Equidad**: favores, reparto justo de la carga, rachas opcionales y resumen del domingo.
 - **Hogares grandes**: administradores, ofrecer/tomar turno, pasos, foto de evidencia, comentarios y reacciones.
-- **Rendimiento y sin conexión**: primera carga de 286 a ~166 KB, copia local, cola sin conexión, realtime incremental, accesibilidad AA.
+- **Rendimiento y sin conexión**: primera carga optimizada (≤ 175 KB gzip), copia local en IndexedDB, cola sin conexión, realtime incremental, accesibilidad AA.
 - **Guía rápida** de bienvenida y preguntas frecuentes.
-- **Finanzas y Mercado opcionales por apartamento** (los existentes encendidos, los nuevos apagados), con divisiones flexibles, recurrentes, pagos confirmados, presupuestos, exportar; y en Mercado alta por voz, modo tienda, compra → gasto y plantillas.
+- **Finanzas y Mercado opcionales por apartamento**, con divisiones flexibles, recurrentes, pagos confirmados, presupuestos, exportar; y en Mercado alta por voz, modo tienda, compra → gasto y plantillas.
 - **Pulido visual**: letra Inter, toques de 44 px, estados vacíos ilustrados, gráficas aptas para daltonismo con tabla, sistema de diseño documentado.
 - **Calidad de vida**: historial con búsqueda y CSV/PDF, buscador del catálogo, atajos de Android, tareas típicas al crear apartamento, aviso de novedades.
 
-Quedó para después de la 0.7: **velocidad en el celular 82/100** (meta 90; opciones en [QUALITY.md](QUALITY.md), sin subir el límite de 175 KB).
+## Hecho en v0.7.1 «Favores claros» (publicada el 2027-01-01)
 
-## Próxima: v1.0 «Estable» — salir de beta (elegida el 2026-12-12, pendiente)
+- **Detalle de favores y perdón**: tocar «quién te debe turnos» en Inicio o Estadísticas muestra tarea, fecha y motivo exacto, con opción de perdonar uno o todos («Quedar a mano»).
+- **Confirmación al marcar turnos de otros**: pregunta si lo hizo el responsable (no suma favor) o si lo hiciste tú de favor.
+- **Ofrecer y tomar turnos más visible**: «Ofrecer turno» en el menú ⋮ y turnos ofrecidos destacados arriba de la semana.
+- **Notas de versión rediseñadas**: línea de tiempo vertical ordenada por categoría (**Novedad**, **Mejora**, **Bug · Solucionado**).
+
+## En curso: v0.8.0 (rama `feature/0.8`)
+
+- Inicio más limpio y calmado (tareas primero, una sola acción prioritaria en el encabezado).
+- Cambio rápido de apartamento con un toque desde la barra superior en móvil.
+- Formulario de nueva tarea más ágil (opciones secundarias en «Opciones avanzadas») y mercado más cómodo con una mano.
+- Menor descarga inicial (~156 KB gzip) y fechas siempre alineadas a la zona horaria del hogar.
+
+## Próxima meta: v1.0 «Estable» — salir de beta
 
 Salir de beta depende de la confianza, no de agregar funciones.
 
-### 1. Que no se caiga ni se pierdan datos (obligatorio)
+### 1. Estabilidad y datos (obligatorio)
 
-- **Copias de seguridad**: pasar Supabase al plan Pro (~25 USD/mes, copias diarias y sin pausa por inactividad) o, como mínimo, automatizar una copia semanal.
-- **Registro de errores** (Sentry o similar) para enterarse de los fallos antes que los usuarios.
-- **Pruebas automáticas en cada `git push`** (GitHub Actions): tipos, lint, pruebas y pruebas de punta a punta.
-- **Ordenar el historial de migraciones** en Supabase para dejar de aplicarlas a mano (hoy no hay historial remoto: nunca usar `supabase db push` hasta arreglarlo).
+- [x] **Pruebas automáticas en cada `git push` y PR** (GitHub Actions: tipos, lint, pruebas, tamaño y Playwright).
+- [ ] **Copias de seguridad automáticas** (Supabase Pro o respaldo semanal automatizado).
+- [ ] **Registro remoto de errores** (Sentry o similar) para enterarse de fallos en producción.
+- [ ] **Ordenar el historial remoto de migraciones** en Supabase (mientras tanto, nunca usar `supabase db push` en producción).
 
 ### 2. Seguridad y privacidad (obligatorio)
 
-- **Revisión de seguridad** de RLS, funciones y almacenamiento de fotos.
-- **Eliminar mi cuenta** desde la app, con sus datos (Ley 1581 de protección de datos, Colombia).
-- **Política de privacidad y términos** en una página dentro de «Información de la app».
-- **Verificación en dos pasos** en Vercel, GitHub y Supabase para la cuenta dueña.
+- [ ] **Revisión de seguridad** de RLS, funciones y almacenamiento de fotos.
+- [ ] **Eliminar mi cuenta** desde la app, con sus datos (Ley 1581 de protección de datos, Colombia).
+- [ ] **Política de privacidad y términos** dentro de «Información de la app».
+- [ ] **Verificación en dos pasos** en Vercel, GitHub y Supabase para la cuenta dueña.
 
-### 3. Calidad para cualquier usuario (muy recomendable)
+### 3. Calidad y salida a producción
 
-- **Primera experiencia guiada**: recorrido corto al crear el apartamento.
-- **Accesibilidad**: lectores de pantalla, contraste y tamaños.
-- **Rendimiento**: carga rápida en celulares de gama media y uso sin conexión probado.
-- **Prueba de campo**: 2 a 4 semanas con un par de hogares reales sin errores graves.
+- [x] **Primera experiencia guiada**: guía rápida al entrar y repetible desde Ajustes → Ayuda.
+- [x] **Accesibilidad AA** probada automáticamente con axe.
+- [x] **Uso sin conexión** probado con copia local y cola de escritura.
+- [x] **Finanzas y Mercado opcionales** por apartamento (Ajustes → Módulos).
+- [ ] **Prueba de campo**: 2 a 4 semanas con hogares reales sin fallos graves.
+- [ ] **Dominio propio** (opcional, ej. `roomiehub.app`).
 
-### 4. Decisiones pendientes (a resolver antes de la v1.0)
-
-- [x] **Finanzas y Mercado**: desde la 0.7 son opcionales por apartamento (Ajustes → Módulos).
-- [ ] **Dominio propio** (ej. `roomiehub.app`) en lugar de `roomiehub-drab.vercel.app`.
-- [ ] **Play Store**: opcional; hoy es instalable desde el navegador.
-
-### Criterio para quitar el «Beta»
-
-La v1.0 sale cuando se cumplen todos estos puntos:
-
-- [ ] Copias de seguridad automáticas.
-- [ ] Registro de errores y pruebas automáticas en cada cambio.
-- [ ] Eliminar cuenta y política de privacidad.
-- [ ] El hogar de prueba pasa unas semanas sin fallos graves.
-
-En el código: la entrada de la v1.0 en `src/config/changelog.ts` usa `channel: 'stable'` y la etiqueta «Beta» desaparece sola.
+En el código: al salir de beta, la entrada `1.0.0` en `src/config/changelog.ts` usa `channel: 'stable'` y la etiqueta «Beta» desaparece sola.
 
 ## Ideas para después
 
