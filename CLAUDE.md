@@ -28,6 +28,10 @@ programador experto: explica cada cambio en español sencillo y en pocas líneas
     y subir la versión en package.json.
 11. Nunca agregar líneas `Co-Authored-By` (ni mencionar IAs) en mensajes de commit ni en créditos visibles;
     los créditos de RoomieHub son únicamente «SPC Labs (Sebastián Prieto)».
+12. Al publicar cada versión nueva (por ejemplo 0.8.0 y siguientes), actualizar siempre GitHub:
+    subir `main`, crear el Release con notas, actualizar versión en `README.md` y banners SVG
+    (`docs/assets/banner-*.svg`), refrescar capturas si hubo cambios visuales (`docs/screenshots/after/`),
+    actualizar `docs/ROADMAP.md` y borrar ramas ya fusionadas.
 
 ## Cómo responderme
 - Primero 2 líneas de qué vas a hacer; luego hazlo; al final, resumen de máximo 5 líneas:
