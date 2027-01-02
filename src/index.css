@@ -28,27 +28,27 @@
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-display: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
-  /* Brand: calm slate-indigo paired with sage green (chores/done) and warm terracotta (away). */
-  --color-brand-50: #f3f4fa;
-  --color-brand-100: #e5e7f5;
-  --color-brand-200: #cdd2ec;
-  --color-brand-300: #aeb5de;
-  --color-brand-400: #8a92c9;
-  --color-brand-500: #6870ad;
-  --color-brand-600: #505688;
-  --color-brand-700: #424773;
-  --color-brand-800: #35395e;
-  --color-brand-900: #292c4a;
-  --color-brand-950: #181a2e;
+  /* Brand: signature RoomieHub deep emerald/teal paired with warm terracotta (away) and sage (done). */
+  --color-brand-50: #effaf8;
+  --color-brand-100: #d5f2ed;
+  --color-brand-200: #aee4db;
+  --color-brand-300: #7bcfc3;
+  --color-brand-400: #46b3a6;
+  --color-brand-500: #23978b;
+  --color-brand-600: #157a71;
+  --color-brand-700: #0f625b;
+  --color-brand-800: #0d4f4a;
+  --color-brand-900: #0b413d;
+  --color-brand-950: #042624;
 
-  --color-sage-50: #f3f7f3;
-  --color-sage-100: #e5efe6;
-  --color-sage-200: #c8decb;
-  --color-sage-300: #a2c4a7;
-  --color-sage-400: #7da684;
-  --color-sage-500: #668d6c;
-  --color-sage-600: #527558;
-  --color-sage-700: #405e45;
+  --color-sage-50: #f1f8f4;
+  --color-sage-100: #dff2e7;
+  --color-sage-200: #bfe4cf;
+  --color-sage-300: #90cfa9;
+  --color-sage-400: #5db481;
+  --color-sage-500: #3d9964;
+  --color-sage-600: #2d7d4f;
+  --color-sage-700: #22633e;
 
   --color-terra-50: #fdf5f3;
   --color-terra-100: #f8e7e3;
@@ -99,128 +99,129 @@
   --rh-canvas: #f7f6f2;
   --rh-surface: #ffffff;
   --rh-elevated: #ffffff;
-  --rh-sunken: #efede7;
-  --rh-line: #e6e3db;
-  --rh-ink: #1e202c;
-  --rh-muted: #595d6f;
-  --rh-subtle: #666a7d;
+  --rh-sunken: #efefea;
+  --rh-line: #e4e4de;
+  --rh-ink: #17201e;
+  --rh-muted: #5d6865;
+  --rh-subtle: #687370;
   color-scheme: light;
 }
 
 .dark {
-  --rh-canvas: #11131b;
-  --rh-surface: #181b26;
-  --rh-elevated: #202433;
-  --rh-sunken: #131620;
-  --rh-line: #292e40;
-  --rh-ink: #eef0f6;
-  --rh-muted: #a5a9be;
-  --rh-subtle: #8b90a6;
+  --rh-canvas: #0d1312;
+  --rh-surface: #151d1c;
+  --rh-elevated: #1b2523;
+  --rh-sunken: #101716;
+  --rh-line: #263230;
+  --rh-ink: #e9efed;
+  --rh-muted: #a3b0ad;
+  --rh-subtle: #8a9693;
   color-scheme: dark;
 }
 
 /* ---------------------------------------------------------------------------
-   Wayfinding colours: calm cohesive accents inspired by the v0.8 redesign
-   (slate indigo, sage green, warm terracotta, soft amber).
+   Wayfinding colours: every section has its own vivid accent so you always know
+   where you are (nav, page header, card icons, home tiles). Primary actions stay
+   RoomieHub emerald/teal everywhere.
    Usage: bg-(--accent) · bg-(--accent-soft) · text-(--accent-ink).
    --------------------------------------------------------------------------- */
 :root,
 [data-section='home'] {
-  --accent: #505688;
-  --accent-soft: #eceef8;
-  --accent-ink: #424773;
-  --accent-glow: rgb(80 86 136 / 0.16);
+  --accent: #157a71;
+  --accent-soft: #e3f5f2;
+  --accent-ink: #0f625b;
+  --accent-glow: rgb(21 122 113 / 0.18);
 }
 [data-section='chores'] {
-  --accent: #527558;
-  --accent-soft: #e8f0e9;
-  --accent-ink: #405e45;
-  --accent-glow: rgb(82 117 88 / 0.16);
+  --accent: #4f46e5;
+  --accent-soft: #eceefe;
+  --accent-ink: #4338ca;
+  --accent-glow: rgb(79 70 229 / 0.18);
 }
 [data-section='calendar'] {
-  --accent: #4c6f91;
-  --accent-soft: #e8eff6;
-  --accent-ink: #385878;
-  --accent-glow: rgb(76 111 145 / 0.16);
+  --accent: #0284c7;
+  --accent-soft: #e4f3fc;
+  --accent-ink: #0369a1;
+  --accent-glow: rgb(2 132 199 / 0.18);
 }
 [data-section='maintenance'] {
-  --accent: #a65548;
-  --accent-soft: #f8e7e3;
-  --accent-ink: #894237;
-  --accent-glow: rgb(166 85 72 / 0.16);
+  --accent: #ea580c;
+  --accent-soft: #fdeee4;
+  --accent-ink: #c2410c;
+  --accent-glow: rgb(234 88 12 / 0.18);
 }
 [data-section='house'] {
-  --accent: #b87a38;
-  --accent-soft: #f8efe3;
-  --accent-ink: #925e26;
-  --accent-glow: rgb(184 122 56 / 0.16);
+  --accent: #d97706;
+  --accent-soft: #fdf3e1;
+  --accent-ink: #b45309;
+  --accent-glow: rgb(217 119 6 / 0.2);
 }
 [data-section='stats'] {
-  --accent: #735799;
-  --accent-soft: #f1ebf8;
-  --accent-ink: #5b417d;
-  --accent-glow: rgb(115 87 153 / 0.16);
+  --accent: #9333ea;
+  --accent-soft: #f4eafd;
+  --accent-ink: #7e22ce;
+  --accent-glow: rgb(147 51 234 / 0.18);
 }
 [data-section='finances'] {
-  --accent: #505688;
-  --accent-soft: #eceef8;
-  --accent-ink: #424773;
-  --accent-glow: rgb(80 86 136 / 0.16);
+  --accent: #059669;
+  --accent-soft: #e3f6ee;
+  --accent-ink: #047857;
+  --accent-glow: rgb(5 150 105 / 0.18);
 }
 [data-section='shopping'] {
-  --accent: #a35275;
-  --accent-soft: #f7eaf0;
-  --accent-ink: #843d5c;
-  --accent-glow: rgb(163 82 117 / 0.16);
+  --accent: #db2777;
+  --accent-soft: #fce8f1;
+  --accent-ink: #be185d;
+  --accent-glow: rgb(219 39 119 / 0.18);
 }
 [data-section='settings'],
 [data-section='about'] {
-  --accent: #595d6f;
-  --accent-soft: #efede7;
-  --accent-ink: #3f4354;
-  --accent-glow: rgb(89 93 111 / 0.14);
+  --accent: #475569;
+  --accent-soft: #eef1f4;
+  --accent-ink: #334155;
+  --accent-glow: rgb(71 85 105 / 0.16);
 }
 
 .dark,
 .dark [data-section='home'] {
-  --accent: #8a92c9;
-  --accent-soft: rgb(138 146 201 / 0.16);
-  --accent-ink: #b9bfe8;
+  --accent: #46b3a6;
+  --accent-soft: rgb(70 179 166 / 0.14);
+  --accent-ink: #7bcfc3;
 }
 .dark [data-section='chores'] {
-  --accent: #7da684;
-  --accent-soft: rgb(125 166 132 / 0.16);
-  --accent-ink: #a8cba0;
+  --accent: #818cf8;
+  --accent-soft: rgb(129 140 248 / 0.15);
+  --accent-ink: #a5b4fc;
 }
 .dark [data-section='calendar'] {
-  --accent: #7da7cf;
-  --accent-soft: rgb(125 167 207 / 0.15);
-  --accent-ink: #acc9e6;
+  --accent: #38bdf8;
+  --accent-soft: rgb(56 189 248 / 0.14);
+  --accent-ink: #7dd3fc;
 }
 .dark [data-section='maintenance'] {
-  --accent: #d88a7c;
-  --accent-soft: rgb(216 138 124 / 0.16);
-  --accent-ink: #eab0a5;
+  --accent: #fb923c;
+  --accent-soft: rgb(251 146 60 / 0.14);
+  --accent-ink: #fdba74;
 }
 .dark [data-section='house'] {
-  --accent: #dfaa68;
-  --accent-soft: rgb(223 170 104 / 0.15);
-  --accent-ink: #efc996;
+  --accent: #fbbf24;
+  --accent-soft: rgb(251 191 36 / 0.14);
+  --accent-ink: #fcd34d;
 }
 .dark [data-section='stats'] {
-  --accent: #ad91d4;
-  --accent-soft: rgb(173 145 212 / 0.15);
-  --accent-ink: #cbb7e8;
+  --accent: #c084fc;
+  --accent-soft: rgb(192 132 252 / 0.14);
+  --accent-ink: #d8b4fe;
 }
 .dark [data-section='finances'] {
-  --accent: #8a92c9;
-  --accent-soft: rgb(138 146 201 / 0.16);
-  --accent-ink: #b9bfe8;
+  --accent: #34d399;
+  --accent-soft: rgb(52 211 153 / 0.14);
+  --accent-ink: #6ee7b7;
 }
 .dark [data-section='shopping'] {
-  --accent: #d989ab;
-  --accent-soft: rgb(217 137 171 / 0.15);
-  --accent-ink: #eab2ca;
+  --accent: #f472b6;
+  --accent-soft: rgb(244 114 182 / 0.14);
+  --accent-ink: #f9a8d4;
 }
 .dark [data-section='settings'],
 .dark [data-section='about'] {

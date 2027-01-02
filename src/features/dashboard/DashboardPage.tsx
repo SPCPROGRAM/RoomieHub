@@ -149,63 +149,67 @@ function Hero({
 
   return (
     <section data-section="home" data-tour="turns" className="space-y-4">
-      {/* Greeting + progress ring */}
-      <div className="flex items-center justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold uppercase tracking-wider text-subtle first-letter:uppercase">
-            {formatDate(today, h.intl, { weekday: 'long', day: 'numeric', month: 'long' })}
-          </p>
-          <h1 className="mt-0.5 text-2xl font-bold leading-tight tracking-tight text-ink sm:text-3xl">
-            {t(`dashboard.greetings.${greetingKey(new Date().getHours())}`, { name })}
-          </h1>
-          <p className={cn('mt-1 text-sm', overdue.length > 0 ? 'font-medium text-terra-600 dark:text-terra-300' : 'text-muted')}>{message}</p>
-        </div>
-        {total > 0 && (
-          <ProgressRing
-            value={done / total}
-            size={68}
-            stroke={6}
-            label={t('dashboard.ringLabel', { done, total })}
-            trackClassName="stroke-line"
-            barClassName={done === total ? 'stroke-sage-500' : 'stroke-brand-600 dark:stroke-brand-400'}
-          >
-            <span>
-              <span className="tabular block text-base font-bold leading-none text-ink">
-                {done}/{total}
-              </span>
-              <span className="text-[10px] font-medium uppercase tracking-wider text-subtle">{t('dashboard.ringMine')}</span>
-            </span>
-          </ProgressRing>
-        )}
-      </div>
+      {/* Signature RoomieHub emerald gradient hero + big progress ring + live roomie presence */}
+      <div className="relative overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-brand-600 via-brand-700 to-brand-900 p-5 text-white shadow-[0_18px_40px_-18px_rgb(15_98_91/0.65)] sm:p-6 dark:from-brand-800 dark:via-brand-900 dark:to-brand-950">
+        <span className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/10 blur-2xl" aria-hidden />
+        <span className="pointer-events-none absolute -bottom-24 left-10 h-48 w-48 rounded-full bg-teal-300/20 blur-3xl" aria-hidden />
 
-      {/* Live roomies presence strip (home vs away) */}
-      <div className="-mx-1 flex gap-4 overflow-x-auto px-1 pb-1 pt-0.5">
-        {h.orderedMembers.map((m) => {
-          const away = isAway(h.snap.absences, m.user_id, today);
-          const isMe = m.user_id === h.userId;
-          const short = isMe ? t('common.you') : m.profile.display_name.replace(/\s*\(.*\)$/, '').split(' ')[0];
-          return (
-            <div key={m.user_id} className="flex shrink-0 flex-col items-center gap-1 text-center">
-              <div className="relative">
-                <Avatar name={m.profile.display_name} color={m.profile.avatar_color} size="lg" className={cn('ring-2 ring-surface', away && 'opacity-70 grayscale-[25%]')} />
-                <span
-                  aria-hidden
-                  className={cn(
-                    'absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full ring-2 ring-canvas',
-                    away ? 'bg-terra-500' : 'bg-sage-500',
-                  )}
-                />
-              </div>
-              <span className="max-w-16 truncate text-xs font-medium text-ink">{short}</span>
-              {away && (
-                <span className="rounded-full bg-terra-500 px-2 py-0.5 text-[10px] font-semibold leading-none text-white dark:bg-terra-600">
-                  {t('dashboard.awayChip')}
+        <div className="relative flex items-start gap-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold uppercase tracking-wider text-white/75 first-letter:uppercase">
+              {formatDate(today, h.intl, { weekday: 'long', day: 'numeric', month: 'long' })}
+            </p>
+            <h1 className="mt-1 text-2xl font-bold leading-tight tracking-tight sm:text-3xl">
+              {t(`dashboard.greetings.${greetingKey(new Date().getHours())}`, { name })}
+            </h1>
+            <p className={cn('mt-1.5 text-sm leading-snug sm:text-md', overdue.length > 0 ? 'font-semibold text-amber-200' : 'text-white/85')}>{message}</p>
+          </div>
+          {total > 0 && (
+            <ProgressRing
+              value={done / total}
+              size={80}
+              stroke={8}
+              label={t('dashboard.ringLabel', { done, total })}
+              barClassName={done === total ? 'stroke-emerald-300' : 'stroke-white'}
+            >
+              <span>
+                <span className="tabular block text-lg font-bold leading-none">
+                  {done}/{total}
                 </span>
-              )}
-            </div>
-          );
-        })}
+                <span className="text-2xs font-medium uppercase tracking-wider text-white/75">{t('dashboard.ringMine')}</span>
+              </span>
+            </ProgressRing>
+          )}
+        </div>
+
+        {/* Live roomies presence strip (home vs away) inside the hero */}
+        <div className="relative -mx-1 mt-4 flex gap-3.5 overflow-x-auto px-1 pb-0.5 pt-1">
+          {h.orderedMembers.map((m) => {
+            const away = isAway(h.snap.absences, m.user_id, today);
+            const isMe = m.user_id === h.userId;
+            const short = isMe ? t('common.you') : m.profile.display_name.replace(/\s*\(.*\)$/, '').split(' ')[0];
+            return (
+              <div key={m.user_id} className="flex shrink-0 flex-col items-center gap-1 text-center">
+                <div className="relative">
+                  <Avatar name={m.profile.display_name} color={m.profile.avatar_color} size="md" className={cn('ring-2 ring-white/25', away && 'opacity-70 grayscale-[25%]')} />
+                  <span
+                    aria-hidden
+                    className={cn(
+                      'absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full ring-2 ring-brand-800',
+                      away ? 'bg-terra-400' : 'bg-emerald-400',
+                    )}
+                  />
+                </div>
+                <span className="max-w-16 truncate text-xs font-medium text-white/95">{short}</span>
+                {away && (
+                  <span className="rounded-full bg-terra-500 px-2 py-0.5 text-[10px] font-semibold leading-none text-white shadow-sm">
+                    {t('dashboard.awayChip')}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Protagonist card: "Tu turno hoy" / "Tu próximo turno" / "Tarea con hora" */}
@@ -226,7 +230,7 @@ function Hero({
             type="button"
             onClick={() => void completeTask(h, nextAdhoc, t)}
             disabled={!h.canWrite}
-            className="pressable mt-3.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-sage-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-sage-700 disabled:opacity-50 dark:bg-sage-500 dark:text-brand-950 dark:hover:bg-sage-400"
+            className="pressable mt-3.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-brand-700 disabled:opacity-50 dark:bg-brand-400 dark:text-brand-950 dark:hover:bg-brand-300"
           >
             <Check className="h-4.5 w-4.5" strokeWidth={2.6} aria-hidden />
             {t('tasks.actions.done')}
@@ -238,14 +242,14 @@ function Hero({
             aria-hidden
             className={cn(
               'absolute inset-y-0 left-0 w-1.5',
-              displayStatus(next, today) === 'overdue' ? 'bg-terra-500' : 'bg-sage-500',
+              displayStatus(next, today) === 'overdue' ? 'bg-terra-500' : 'bg-brand-600 dark:bg-brand-400',
             )}
           />
           <div className="flex items-center justify-between gap-2">
             <span
               className={cn(
                 'inline-flex items-center gap-1.5 text-xs font-semibold',
-                displayStatus(next, today) === 'overdue' ? 'text-terra-600 dark:text-terra-300' : 'text-sage-700 dark:text-sage-300',
+                displayStatus(next, today) === 'overdue' ? 'text-terra-600 dark:text-terra-300' : 'text-brand-700 dark:text-brand-300',
               )}
             >
               <CalendarDays className="h-4 w-4" aria-hidden />
@@ -256,7 +260,7 @@ function Hero({
                 'rounded-full px-2.5 py-0.5 text-2xs font-semibold',
                 displayStatus(next, today) === 'overdue'
                   ? 'bg-terra-100 text-terra-700 dark:bg-terra-500/20 dark:text-terra-300'
-                  : 'bg-sage-100 text-sage-700 dark:bg-sage-500/15 dark:text-sage-300',
+                  : 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300',
               )}
             >
               {displayStatus(next, today) === 'overdue' ? t('chores.status.overdue') : dayLabel(next.due_date)}
@@ -267,7 +271,7 @@ function Hero({
             type="button"
             onClick={() => void toggleAssignment(h, next, t)}
             disabled={!h.canWrite}
-            className="pressable mt-3.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-sage-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-sage-700 disabled:opacity-50 dark:bg-sage-500 dark:text-brand-950 dark:hover:bg-sage-400"
+            className="pressable mt-3.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-brand-700 disabled:opacity-50 dark:bg-brand-400 dark:text-brand-950 dark:hover:bg-brand-300"
           >
             <Check className="h-4.5 w-4.5" strokeWidth={2.6} aria-hidden />
             {t('chores.complete')}
@@ -276,7 +280,7 @@ function Hero({
             <button
               type="button"
               onClick={() => onSwap(next)}
-              className="mt-2.5 block w-full py-1 text-center text-sm font-medium text-brand-600 hover:underline dark:text-brand-300"
+              className="mt-2.5 block w-full py-1 text-center text-sm font-medium text-brand-700 hover:underline dark:text-brand-300"
             >
               {t('dashboard.requestSwap')}
             </button>

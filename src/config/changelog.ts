@@ -46,7 +46,7 @@ export const CHANGELOG: Release[] = [
     kinds: ['feature', 'feature', 'feature', 'improvement', 'improvement', 'improvement', 'fix'],
     changes: {
       es: [
-        'Nuevo diseño visual más calmo (índigo pizarra, verde salvia y terracota) en modo claro y oscuro, con fila de roomies en vivo en Inicio y tarjeta protagonista «Tu turno hoy» con botón directo para marcar hecha o pedir cambio.',
+        'Inicio renovado: encabezado verde esmeralda con tu anillo de progreso y fila de roomies en vivo (en casa o «Ausente»), más la tarjeta protagonista «Tu turno hoy» con botón directo para marcar hecha o pedir cambio.',
         'Barra inferior renovada con botón central «+» de acciones rápidas y menú «Hogar», eliminando el botón flotante que tapaba tarjetas en el celular; además puedes cambiar de apartamento tocando el nombre en la barra superior.',
         'Turnos más claros: tira semanal horizontal para filtrar por día, filtros «Fijas» y «Rotativas» y botones visibles «Hecho» y «Pedir cambio» directo en cada tarjeta.',
         'Finanzas más claras: tarjeta «Balance general» con desglose persona a persona, botón «Saldar cuentas» y lista de gastos mostrando entre cuántos se dividió y cuánto toca a cada uno.',
@@ -55,7 +55,7 @@ export const CHANGELOG: Release[] = [
         'Más rápida al abrir e iniciar sesión (descarga menos datos en el celular) y fechas siempre en la hora de la casa, incluso si estás de viaje.',
       ],
       en: [
-        'Calmer new visual design (slate indigo, sage green and terracotta) in light and dark mode, with live roomie status on Home and a focused “Your turn today” card with one-tap complete and swap actions.',
+        'Refreshed Home: signature emerald hero with your progress ring and live roomie status (home or “Away”), plus a focused “Your turn today” card with one-tap complete and swap actions.',
         'Redesigned bottom bar with a centered “+” quick-action button and “House” hub, removing the floating button that covered cards on phones; plus one-tap apartment switching from the top bar.',
         'Clearer turns: interactive 7-day strip to filter by day, “Fixed” and “Rotating” filter pills, and visible “Done” and “Swap” buttons right on each card.',
         'Clearer finances: “General balance” summary card with person-by-person breakdown, “Settle up” button, and expense rows showing split count and per-person share.',

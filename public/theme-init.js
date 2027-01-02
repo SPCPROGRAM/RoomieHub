@@ -6,6 +6,6 @@
     var dark = t === 'dark' || (t === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
     if (dark) document.documentElement.classList.add('dark');
     var metas = document.querySelectorAll('meta[name="theme-color"]');
-    for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', dark ? '#11131b' : '#f7f6f2');
+    for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', dark ? '#0d1312' : '#f7f6f2');
   } catch (e) {}
 })();
